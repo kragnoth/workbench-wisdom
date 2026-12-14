@@ -1,5 +1,15 @@
 package com.kragnoth.workbenchwisdom.gear;
 
+import com.kragnoth.workbenchwisdom.compat.ItemKinds;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.Tool;
+import net.minecraft.world.item.enchantment.Repairable;
+import net.minecraft.world.level.block.Block;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -7,16 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.item.ArmorItem;  // PORT? 0.00 import net.minecraft.world.item.ArmorItem: class removed
 import net.minecraft.world.item.equipment.ArmorMaterial;
-import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.PickaxeItem;  // PORT? 0.00 import net.minecraft.world.item.PickaxeItem: class removed
-import net.minecraft.world.item.ShovelItem;
-import net.minecraft.world.item.SwordItem;  // PORT? 0.00 import net.minecraft.world.item.SwordItem: class removed
-import net.minecraft.world.item.Tier;  // PORT? 0.00 import net.minecraft.world.item.Tier: class removed
-import net.minecraft.world.item.TieredItem;  // PORT? 0.00 import net.minecraft.world.item.TieredItem: class removed
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -52,16 +54,20 @@ public final class GearTiers {
     public static List<Entry> scan() {
         List<Entry> out = new ArrayList<>();
         // each armour material's whole-set protection, and each piece's own
+        // 26.1.2: armour is an item with an equippable component in a humanoid armour slot and armour stats; its
+        // "material" is the equipment asset id (minecraft:iron ...), which is what ArmorItem.getMaterial() named.
         Map<Object, Integer> pieces = new java.util.HashMap<>();
         Map<Object, Double> sets = new java.util.HashMap<>();
         Map<Item, Double> own = new java.util.HashMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
-            if (item instanceof ArmorItem a && a.getType() != ArmorItem.Type.BODY) {  // PORT? 0.32 ArmorItem.Type.BODY : ArmorItem.Type -> Items.RESIN_BRICK_SLAB : Item [callsite 0.5/1] | 0.00 class ArmorItem removed | 0.00 ArmorItem.getType() -> ArmorItem.Type: removed, no replacement found | 0.00 class ArmorItem removed
-                pieces.merge(a.getMaterial(), 1, Integer::sum);  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field]
+            ItemStack st = item.getDefaultInstance();
+            Object mat = armorMaterial(st);
+            if (mat != null) {
+                pieces.merge(mat, 1, Integer::sum);
                 try {
                     double p = protection(item);
                     own.put(item, p);
-                    sets.merge(a.getMaterial(), p, Double::sum);  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field]
+                    sets.merge(mat, p, Double::sum);
                 } catch (RuntimeException ignored) {
                     // a modded piece that can't report its stats outside the game: it counts for nothing
                 }
@@ -72,16 +78,18 @@ public final class GearTiers {
         // item, not a tier, though it upgrades onward itself.
         Map<Item, Double> setScore = new java.util.HashMap<>();
         for (Item item : own.keySet()) {
-            ArmorItem a = (ArmorItem) item;  // PORT? 0.00 class ArmorItem removed | 0.00 class ArmorItem removed
-            if (pieces.get(a.getMaterial()) >= 2) {  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field]
-                setScore.put(item, sets.get(a.getMaterial()));  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field]
+            ItemStack a = item.getDefaultInstance();
+            Object am = armorMaterial(a);
+            if (pieces.get(am) >= 2) {
+                setScore.put(item, sets.get(am));
                 continue;
             }
             double best = 0;
             for (Map.Entry<Item, Double> other : own.entrySet()) {
-                ArmorItem b = (ArmorItem) other.getKey();  // PORT? 0.00 class ArmorItem removed | 0.00 class ArmorItem removed
-                if (b.getType() == a.getType() && pieces.get(b.getMaterial()) >= 2 && other.getValue() <= own.get(item) + 1e-9) {  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field] | 0.00 ArmorItem.getType() -> ArmorItem.Type: removed, no replacement found | 0.00 ArmorItem.getType() -> ArmorItem.Type: removed, no replacement found
-                    best = Math.max(best, sets.get(b.getMaterial()));  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field]
+                ItemStack b = other.getKey().getDefaultInstance();
+                Object bm = armorMaterial(b);
+                if (ItemKinds.armorSlot(b) == ItemKinds.armorSlot(a) && pieces.get(bm) >= 2 && other.getValue() <= own.get(item) + 1e-9) {
+                    best = Math.max(best, sets.get(bm));
                 }
             }
             setScore.put(item, best);
@@ -90,7 +98,8 @@ public final class GearTiers {
             try {
                 Entry e = entry(item, setScore);
                 if (e != null) {
-                    boolean lone = item instanceof ArmorItem a && pieces.getOrDefault(a.getMaterial(), 0) < 2;  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field] | 0.00 class ArmorItem removed
+                    Object m = armorMaterial(item.getDefaultInstance());
+                    boolean lone = m != null && pieces.getOrDefault(m, 0) < 2;
                     out.add(lone ? new Entry(e.item(), e.kind(), e.rank(), e.material(), false) : e);
                 }
             } catch (RuntimeException ex) {
@@ -100,30 +109,75 @@ public final class GearTiers {
         return out;
     }
 
+    /** The armour material of a humanoid armour piece (its equipment asset id), or null. */
+    private static Object armorMaterial(ItemStack st) {
+        return ItemKinds.isArmor(st) ? ItemKinds.armorMaterialId(st).orElse(null) : null;
+    }
+
+    private static String armorKind(EquipmentSlot slot) {
+        return switch (slot) {
+            case HEAD -> "helmet";
+            case CHEST -> "chestplate";
+            case LEGS -> "leggings";
+            case FEET -> "boots";
+            default -> slot.getName();
+        };
+    }
+
+    /** What the item is repaired with (its repairable component), or an empty ingredient. */
+    private static Ingredient repair(ItemStack st) {
+        Repairable r = st.get(DataComponents.REPAIRABLE);
+        return r == null ? Ingredient.of() : Ingredient.of(r.items());
+    }
+
     private static Entry entry(Item item, Map<Item, Double> setScore) {
-        if (item instanceof ArmorItem armor) {  // PORT? 0.00 class ArmorItem removed
-            if (armor.getType() == ArmorItem.Type.BODY) {  // PORT? 0.32 ArmorItem.Type.BODY : ArmorItem.Type -> Items.RESIN_BRICK_SLAB : Item [callsite 0.5/1] | 0.00 ArmorItem.getType() -> ArmorItem.Type: removed, no replacement found | 0.00 class ArmorItem removed
-                return null;
-            }
-            int durability = Math.min(9999, item.getDefaultInstance().getMaxDamage());
+        ItemStack st = item.getDefaultInstance();
+        if (armorMaterial(st) != null) {
+            int durability = Math.min(9999, st.getMaxDamage());
             double rank = setScore.getOrDefault(item, 0.0) * 1000.0 + durability / 1_000_000.0;
-            ArmorMaterial m = armor.getMaterial().value();  // PORT? 0.34 ArmorItem.getMaterial() -> Holder -> DataComponents.EQUIPPABLE : DataComponentType [callsite 2/3; method became a field]
-            return new Entry(item, "armor:" + armor.getType().getName(), rank, m.repairIngredient().get(), true);  // PORT? 0.80 ArmorMaterial.repairIngredient() -> Supplier: now returns TagKey [same name, new signature] | 0.00 ArmorItem.Type.getName() -> String: removed, no replacement found | 0.00 ArmorItem.getType() -> ArmorItem.Type: removed, no replacement found
+            return new Entry(item, "armor:" + armorKind(ItemKinds.armorSlot(st)), rank, repair(st), true);
         }
-        if (item instanceof TieredItem tiered) {  // PORT? 0.00 class TieredItem removed
-            String kind = item instanceof PickaxeItem ? "pickaxe" : item instanceof AxeItem ? "axe" : item instanceof ShovelItem ? "shovel"  // PORT? 0.00 class PickaxeItem removed
-                    : item instanceof HoeItem ? "hoe" : item instanceof SwordItem ? "sword" : lastWord(item);  // PORT? 0.00 class SwordItem removed
+        // 26.1.2: TieredItem is gone; a tiered tool is a tool/weapon with a repair material (ItemKinds.isTool)
+        if (ItemKinds.isTool(st)) {
+            String kind = st.is(ItemTags.PICKAXES) ? "pickaxe" : st.is(ItemTags.AXES) ? "axe" : st.is(ItemTags.SHOVELS) ? "shovel"
+                    : st.is(ItemTags.HOES) ? "hoe" : st.is(ItemTags.SWORDS) ? "sword" : st.is(ItemTags.SPEARS) ? "spear" : lastWord(item);
             if (kind == null) {
                 return null;
             }
-            Tier tier = tiered.getTier();  // PORT? 0.00 class Tier removed | 0.00 TieredItem.getTier() -> Tier: removed, no replacement found
+            // mining level: the tier's "incorrect for drops" tag is the tool component's rule that denies drops
+            HolderSet<Block> incorrect = incorrectBlocks(st);
             int level = 0;
             for (BlockState s : LEVELS) {
-                if (!s.is(tier.getIncorrectBlocksForDrops())) {  // PORT? 0.00 Tier.getIncorrectBlocksForDrops() -> TagKey: removed, no replacement found
+                if (incorrect == null || !s.is(incorrect)) {
                     level++;
                 }
             }
-            return new Entry(item, "tool:" + kind, level, tier.getRepairIngredient(), true);  // PORT? 0.00 Tier.getRepairIngredient() -> Ingredient: removed, no replacement found
+            return new Entry(item, "tool:" + kind, level, repair(st), true);
+        }
+        return null;
+    }
+
+    private static HolderSet<Block> incorrectBlocks(ItemStack st) {
+        Tool tool = st.get(DataComponents.TOOL);
+        if (tool == null) {
+            // a weapon (sword, spear): rank it with the tools of its repair material
+            for (Item other : BuiltInRegistries.ITEM) {
+                ItemStack o = other.getDefaultInstance();
+                Tool t = o.get(DataComponents.TOOL);
+                Repairable a = st.get(DataComponents.REPAIRABLE), b = o.get(DataComponents.REPAIRABLE);
+                if (t != null && a != null && b != null && a.items().unwrapKey().isPresent() && a.items().unwrapKey().equals(b.items().unwrapKey())) {
+                    tool = t;
+                    break;
+                }
+            }
+            if (tool == null) {
+                return null;
+            }
+        }
+        for (Tool.Rule r : tool.rules()) {
+            if (r.correctForDrops().isPresent() && !r.correctForDrops().get()) {
+                return r.blocks();
+            }
         }
         return null;
     }

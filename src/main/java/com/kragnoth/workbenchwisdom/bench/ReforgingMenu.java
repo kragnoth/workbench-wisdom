@@ -11,6 +11,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.ItemCombinerMenuSlotDefinition;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -44,15 +45,15 @@ public class ReforgingMenu extends ItemCombinerMenu {
     }
 
     public ReforgingMenu(int id, Inventory inv, ContainerLevelAccess access) {
-        super(WorkbenchWisdom.REFORGING_MENU.get(), id, inv, access);  // PORT? 0.85 ItemCombinerMenu.<init>(MenuType, int, Inventory, ContainerLevelAccess) -> void -> ItemCombinerMenu.<init>(MenuType, int, Inventory, ContainerLevelAccess, ItemCombinerMenuSlotDefinition) -> void [same name, new signature; body overlap 63%; constructor]
+        super(WorkbenchWisdom.REFORGING_MENU.get(), id, inv, access, createInputSlotDefinitions());
         this.level = inv.player.level();
         addDataSlot(mode);
         addDataSlot(number);
         addDataSlot(uses);
     }
 
-    @Override
-    protected ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {  // PORT? 0.38 override ItemCombinerMenu.createInputSlotDefinitions() -> ItemCombinerMenuSlotDefinition -> ItemCombinerMenu.1.<init>(ItemCombinerMenu) -> void [callsite 0.5/1]
+    // 26.1.2: the slot layout goes to the constructor
+    private static ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {
         return ItemCombinerMenuSlotDefinition.create()
                 .withSlot(BASE, 27, 47, s -> true)
                 .withSlot(ADDITION, 76, 47, s -> true)
@@ -118,8 +119,30 @@ public class ReforgingMenu extends ItemCombinerMenu {
         inputSlots.setItem(slot, s);
     }
 
+    /** 26.1.2: ItemCombinerMenu.getSlotToQuickMoveTo is gone; shift-clicking from the inventory asks this first. */
     @Override
-    public int getSlotToQuickMoveTo(ItemStack stack) {  // PORT? 0.00 override ItemCombinerMenu.getSlotToQuickMoveTo(ItemStack) -> int: removed, no replacement found
+    public ItemStack quickMoveStack(Player player, int index) {
+        if (index > RESULT && index < slots.size()) {
+            Slot slot = slots.get(index);
+            if (slot.hasItem()) {
+                ItemStack stack = slot.getItem();
+                ItemStack original = stack.copy();
+                int first = getSlotToQuickMoveTo(stack);
+                if (moveItemStackTo(stack, first, first + 1, false) || moveItemStackTo(stack, BASE, RESULT, false)) {
+                    if (stack.isEmpty()) {
+                        slot.setByPlayer(ItemStack.EMPTY);
+                    } else {
+                        slot.setChanged();
+                    }
+                    slot.onTake(player, stack);
+                    return original;
+                }
+            }
+        }
+        return super.quickMoveStack(player, index);
+    }
+
+    private int getSlotToQuickMoveTo(ItemStack stack) {
         boolean leftFirst = Gear.isGear(stack) || BenchRules.of(level).hasRules(stack.getItem());
         return inputSlots.getItem(BASE).isEmpty() && leftFirst ? BASE : ADDITION;
     }

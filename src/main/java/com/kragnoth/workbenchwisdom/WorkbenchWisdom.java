@@ -30,7 +30,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;  // PORT? 0.00 import net.neoforged.neoforge.event.AddReloadListenerEvent: class removed
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -78,7 +78,7 @@ public class WorkbenchWisdom {
     public static final DeferredHolder<MenuType<?>, MenuType<ReforgingMenu>> REFORGING_MENU =
             MENUS.register("reforging_bench", () -> new MenuType<>(ReforgingMenu::new, FeatureFlags.VANILLA_SET));
     public static final DeferredBlock<ReforgingBenchBlock> REFORGING_BENCH = BLOCKS.registerBlock("reforging_bench", ReforgingBenchBlock::new,
-            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).instrument(NoteBlockInstrument.BASS).strength(2.5F).sound(SoundType.WOOD));
+            () -> BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).instrument(NoteBlockInstrument.BASS).strength(2.5F).sound(SoundType.WOOD));
     public static final DeferredItem<BlockItem> REFORGING_BENCH_ITEM = ITEMS.registerSimpleBlockItem(REFORGING_BENCH);
 
     public WorkbenchWisdom(IEventBus modBus, ModContainer container) {
@@ -95,10 +95,16 @@ public class WorkbenchWisdom {
             }
         });
         modBus.addListener((AddPackFindersEvent e) -> GeneratedPack.register(e));
+        com.kragnoth.workbenchwisdom.gametest.BenchTests.FUNCTIONS.register(modBus);
+        modBus.addListener((net.neoforged.neoforge.event.RegisterGameTestsEvent e) -> com.kragnoth.workbenchwisdom.gametest.BenchTests.register(e));
         modBus.addListener((RegisterPayloadHandlersEvent e) -> RulesSync.register(e));
 
-        NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> e.addListener(new UpgradePaths()));  // PORT? 0.68 AddReloadListenerEvent.addListener(PreparableReloadListener) -> void -> SortedReloadListenerEvent.addListener(Identifier, PreparableReloadListener) -> void [callsite 1/1] | 0.00 class AddReloadListenerEvent removed
+        NeoForge.EVENT_BUS.addListener((AddServerReloadListenersEvent e) -> e.addListener(id("upgrade_paths"), new UpgradePaths()));
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> RulesSync.onSync(e));
+        // 26.1.2: recipes stay on the server; send the kinds RecipeIndex reads so the client (bench preview, JEI) has them
+        NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> e.sendRecipes(
+                net.minecraft.world.item.crafting.RecipeType.CRAFTING, net.minecraft.world.item.crafting.RecipeType.STONECUTTING,
+                net.minecraft.world.item.crafting.RecipeType.SMITHING));
     }
 
     public static Identifier id(String path) {

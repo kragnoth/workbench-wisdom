@@ -21,10 +21,10 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
  * @param xp        experience points salvage gives back
  * @param material  an upgrade's material, for the screen to name
  */
-public record BenchAction(Mode mode, ItemStack result, int baseUse, int addUse, int levels, int missing, int xp, Ingredient material) {
+public record BenchAction(Mode mode, ItemStack result, int baseUse, int addUse, int levels, int missing, int xp, @org.jspecify.annotations.Nullable Ingredient material) {
     public enum Mode { NONE, UPGRADE, TRANSFER, SALVAGE }
 
-    public static final BenchAction NONE = new BenchAction(Mode.NONE, ItemStack.EMPTY, 0, 0, 0, 0, 0, Ingredient.EMPTY);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
+    public static final BenchAction NONE = new BenchAction(Mode.NONE, ItemStack.EMPTY, 0, 0, 0, 0, 0, null /* 26.1.2: no Ingredient.EMPTY */);
 
     public static BenchAction of(ItemStack base, ItemStack add, BenchRules rules) {
         if (base.isEmpty()) {
@@ -44,7 +44,7 @@ public record BenchAction(Mode mode, ItemStack result, int baseUse, int addUse, 
             }
         }
         if (Config.TRANSFER.get() && EnchantTransfer.pairs(base, add)) {
-            return new BenchAction(Mode.TRANSFER, EnchantTransfer.result(base, add), 1, 1, EnchantTransfer.cost(base, add), 0, 0, Ingredient.EMPTY);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
+            return new BenchAction(Mode.TRANSFER, EnchantTransfer.result(base, add), 1, 1, EnchantTransfer.cost(base, add), 0, 0, null /* 26.1.2: no Ingredient.EMPTY */);
         }
         return NONE;
     }
@@ -71,7 +71,7 @@ public record BenchAction(Mode mode, ItemStack result, int baseUse, int addUse, 
             double whole = base.isDamageableItem() ? (base.getMaxDamage() - base.getDamageValue()) / (double) base.getMaxDamage() : 1.0;
             int amount = Math.min(material.getMaxStackSize(), (int) Math.round(s.perItem() * whole));
             return amount <= 0 ? NONE
-                    : new BenchAction(Mode.SALVAGE, material.copyWithCount(amount), 1, 0, 0, 0, enchantmentXp(base), Ingredient.EMPTY);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
+                    : new BenchAction(Mode.SALVAGE, material.copyWithCount(amount), 1, 0, 0, 0, enchantmentXp(base), null /* 26.1.2: no Ingredient.EMPTY */);
         }
         int amount = Math.min(material.getMaxStackSize(), (int) Math.floor(base.getCount() * s.perItem() + 1e-9));
         if (amount <= 0) {
@@ -79,7 +79,7 @@ public record BenchAction(Mode mode, ItemStack result, int baseUse, int addUse, 
         }
         // only as many as that amount needs: 64 slabs make 21 stone from 63 of them, and one stays
         int used = Math.min(base.getCount(), (int) Math.ceil(amount / s.perItem() - 1e-9));
-        return new BenchAction(Mode.SALVAGE, material.copyWithCount(amount), used, 0, 0, 0, 0, Ingredient.EMPTY);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
+        return new BenchAction(Mode.SALVAGE, material.copyWithCount(amount), used, 0, 0, 0, 0, null /* 26.1.2: no Ingredient.EMPTY */);
     }
 
     /** Half of what the enchantments would take to put on, like the grindstone without its randomness. Curses: nothing. */

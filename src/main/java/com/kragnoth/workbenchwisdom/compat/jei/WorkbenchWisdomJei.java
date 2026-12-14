@@ -11,7 +11,7 @@ import java.util.List;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
@@ -40,9 +40,9 @@ import net.minecraft.world.level.Level;
  */
 @JeiPlugin
 public class WorkbenchWisdomJei implements IModPlugin {
-    static final RecipeType<BenchRules.Upgrade> UPGRADES = RecipeType.create(WorkbenchWisdom.MODID, "upgrade", BenchRules.Upgrade.class);
-    static final RecipeType<BenchRules.Salvage> SALVAGES = RecipeType.create(WorkbenchWisdom.MODID, "salvage", BenchRules.Salvage.class);
-    static final RecipeType<TransferExample> TRANSFERS = RecipeType.create(WorkbenchWisdom.MODID, "enchantment_transfer", TransferExample.class);
+    static final IRecipeType<BenchRules.Upgrade> UPGRADES = IRecipeType.create(net.minecraft.resources.Identifier.fromNamespaceAndPath(WorkbenchWisdom.MODID, "upgrade"), BenchRules.Upgrade.class);
+    static final IRecipeType<BenchRules.Salvage> SALVAGES = IRecipeType.create(net.minecraft.resources.Identifier.fromNamespaceAndPath(WorkbenchWisdom.MODID, "salvage"), BenchRules.Salvage.class);
+    static final IRecipeType<TransferExample> TRANSFERS = IRecipeType.create(net.minecraft.resources.Identifier.fromNamespaceAndPath(WorkbenchWisdom.MODID, "enchantment_transfer"), TransferExample.class);
 
     /** One transfer to show: the item, the one giving its enchantments, what comes out and what it costs. */
     public record TransferExample(ItemStack base, ItemStack donor, ItemStack result, int cost) {}
@@ -71,7 +71,9 @@ public class WorkbenchWisdomJei implements IModPlugin {
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration reg) {
-        reg.addRecipeCatalyst(new ItemStack(WorkbenchWisdom.REFORGING_BENCH_ITEM.get()), UPGRADES, TRANSFERS, SALVAGES);
+        reg.addCraftingStation(UPGRADES, WorkbenchWisdom.REFORGING_BENCH_ITEM.get());
+        reg.addCraftingStation(TRANSFERS, WorkbenchWisdom.REFORGING_BENCH_ITEM.get());
+        reg.addCraftingStation(SALVAGES, WorkbenchWisdom.REFORGING_BENCH_ITEM.get());
     }
 
     @Override
@@ -83,7 +85,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
         }
         List<RecipeHolder<StonecutterRecipe>> cuts = new ArrayList<>();
         List<RecipeHolder<CraftingRecipe>> crafts = new ArrayList<>();
-        for (RecipeHolder<?> h : level.getRecipeManager().getRecipes()) {  // PORT? 0.66 Level.getRecipeManager() -> RecipeManager -> ServerLevel.recipeAccess() -> RecipeManager [callsite 4/9]
+        for (RecipeHolder<?> h : com.kragnoth.workbenchwisdom.rules.RecipeIndex.ClientRecipes.map().values()) {
             if (h.value() instanceof FamilyCutRecipe c && !c.isNeeded(level)) {
                 cuts.add((RecipeHolder) h);
             } else if (h.value() instanceof BackToBlockRecipe b && !b.isValid(level)) {
@@ -95,7 +97,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
     }
 
     private static List<TransferExample> examples(RegistryAccess ra) {
-        Registry<Enchantment> reg = ra.lookupOrThrow(Registries.ENCHANTMENT);  // PORT~ 0.81 applied rename: registryOrThrow -> lookupOrThrow (check)
+        Registry<Enchantment> reg = ra.lookupOrThrow(Registries.ENCHANTMENT);
         return List.of(
                 example(Items.DIAMOND_PICKAXE, Items.IRON_PICKAXE, reg, Enchantments.EFFICIENCY, 5, Enchantments.UNBREAKING, 3, Enchantments.FORTUNE, 3),
                 example(Items.DIAMOND_SWORD, Items.IRON_SWORD, reg, Enchantments.SHARPNESS, 5, Enchantments.LOOTING, 3, Enchantments.UNBREAKING, 3),
@@ -107,7 +109,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
         ItemStack base = new ItemStack(baseItem);
         ItemStack donor = new ItemStack(donorItem);
         for (int i = 0; i + 1 < enchants.length; i += 2) {
-            Holder<Enchantment> h = reg.getOrThrow((ResourceKey<Enchantment>) enchants[i]);  // PORT~ 0.87 applied rename: getHolderOrThrow -> getOrThrow (check)
+            Holder<Enchantment> h = reg.getOrThrow((ResourceKey<Enchantment>) enchants[i]);
             donor.enchant(h, (Integer) enchants[i + 1]);
         }
         return new TransferExample(base, donor, EnchantTransfer.result(base, donor), EnchantTransfer.cost(base, donor));

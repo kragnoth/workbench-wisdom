@@ -27,23 +27,20 @@ public record SalvageRecipe(Ingredient input, ItemStack result) implements Recip
     }
 
     @Override
-    public ItemStack assemble(BenchInput in, HolderLookup.Provider registries) {  // PORT? 0.89 override Recipe.assemble(RecipeInput, HolderLookup.Provider) -> ItemStack -> Recipe.assemble(RecipeInput) -> ItemStack [callsite 3/4]
+    public ItemStack assemble(BenchInput in) {
         return result.copy();
     }
 
-    @Override
-    public boolean canCraftInDimensions(int width, int height) {  // PORT? 0.00 override Recipe.canCraftInDimensions(int, int) -> boolean: removed, no replacement found
+        public boolean canCraftInDimensions(int width, int height) {
         return true;
     }
 
-    @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {  // PORT? 0.58 override Recipe.getResultItem(HolderLookup.Provider) -> ItemStack -> RecipeButton.hasMultipleRecipes() -> boolean [callsite 2/3]
+        public ItemStack getResultItem(HolderLookup.Provider registries) {
         return result;
     }
 
-    @Override
-    public NonNullList<Ingredient> getIngredients() {  // PORT? 0.00 override Recipe.getIngredients() -> NonNullList: removed, no replacement found
-        return NonNullList.of(Ingredient.EMPTY, input);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
+        public java.util.List<Ingredient> getIngredients() {
+        return java.util.List.of(input);
     }
 
     @Override
@@ -52,34 +49,45 @@ public record SalvageRecipe(Ingredient input, ItemStack result) implements Recip
     }
 
     @Override
-    public RecipeSerializer<?> getSerializer() {
+    public RecipeSerializer<SalvageRecipe> getSerializer() {
         return WorkbenchWisdom.SALVAGE_SERIALIZER.get();
     }
 
     @Override
-    public RecipeType<?> getType() {
+    public RecipeType<SalvageRecipe> getType() {
         return WorkbenchWisdom.SALVAGE.get();
     }
 
     private static final MapCodec<SalvageRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Ingredient.CODEC.fieldOf("input").forGetter(SalvageRecipe::input),  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
-            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(SalvageRecipe::result)  // PORT? 0.00 ItemStack.STRICT_CODEC : Codec: removed, no replacement found
+            Ingredient.CODEC.fieldOf("input").forGetter(SalvageRecipe::input),
+            ItemStack.CODEC.fieldOf("result").forGetter(SalvageRecipe::result)
     ).apply(i, SalvageRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, SalvageRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, SalvageRecipe::input,
-            ItemStack.STREAM_CODEC, SalvageRecipe::result,  // PORT? 0.70 ItemStack.STREAM_CODEC : StreamCodec -> ItemStackTemplate.STREAM_CODEC : StreamCodec [callsite 4/6]
+            ItemStack.STREAM_CODEC, SalvageRecipe::result,
             SalvageRecipe::new);
 
-    public static final RecipeSerializer<SalvageRecipe> SERIALIZER = new RecipeSerializer<>() {
-        @Override
-        public MapCodec<SalvageRecipe> codec() {
-            return CODEC;
-        }
+    public static final RecipeSerializer<SalvageRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);
 
-        @Override
-        public StreamCodec<RegistryFriendlyByteBuf, SalvageRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
-            return STREAM_CODEC;
-        }
-    };
+    // 26.1.2: recipes declare placement / book category / notification / group themselves.
+    @Override
+    public net.minecraft.world.item.crafting.PlacementInfo placementInfo() {
+        return net.minecraft.world.item.crafting.PlacementInfo.NOT_PLACEABLE;
+    }
+
+    @Override
+    public net.minecraft.world.item.crafting.RecipeBookCategory recipeBookCategory() {
+        return net.minecraft.world.item.crafting.RecipeBookCategories.CRAFTING_MISC;
+    }
+
+    @Override
+    public boolean showNotification() {
+        return false;
+    }
+
+    @Override
+    public String group() {
+        return "";
+    }
 }

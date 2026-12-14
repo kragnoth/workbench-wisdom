@@ -14,6 +14,9 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -33,7 +36,8 @@ public class BackToBlockRecipe extends ShapedRecipe {
     private final Item block;
 
     public BackToBlockRecipe(Item piece, Item block) {
-        super("", CraftingBookCategory.BUILDING, pattern(piece), new ItemStack(block, isStairs(piece) ? 3 : 1));  // PORT? 0.80 ShapedRecipe.<init>(String, CraftingBookCategory, ShapedRecipePattern, ItemStack) -> void -> ShapedRecipe.<init>(Recipe.CommonInfo, CraftingRecipe.CraftingBookInfo, ShapedRecipePattern, ItemStackTemplate) -> void [same name, new signature; constructor]
+        super(new Recipe.CommonInfo(false), new CraftingRecipe.CraftingBookInfo(CraftingBookCategory.BUILDING, ""), pattern(piece),
+                new ItemStackTemplate(block.builtInRegistryHolder(), isStairs(piece) ? 3 : 1, net.minecraft.core.component.DataComponentPatch.EMPTY));
         this.piece = piece;
         this.block = block;
     }
@@ -66,8 +70,9 @@ public class BackToBlockRecipe extends ShapedRecipe {
     }
 
     @Override
-    public RecipeSerializer<?> getSerializer() {
-        return WorkbenchWisdom.BACK_TO_BLOCK_SERIALIZER.get();
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public RecipeSerializer<ShapedRecipe> getSerializer() {
+        return (RecipeSerializer) WorkbenchWisdom.BACK_TO_BLOCK_SERIALIZER.get(); // 26.1.2: parent declares its own type
     }
 
     private static final MapCodec<BackToBlockRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -80,15 +85,5 @@ public class BackToBlockRecipe extends ShapedRecipe {
             ByteBufCodecs.registry(Registries.ITEM), BackToBlockRecipe::block,
             BackToBlockRecipe::new);
 
-    public static final RecipeSerializer<BackToBlockRecipe> SERIALIZER = new RecipeSerializer<>() {
-        @Override
-        public MapCodec<BackToBlockRecipe> codec() {
-            return CODEC;
-        }
-
-        @Override
-        public StreamCodec<RegistryFriendlyByteBuf, BackToBlockRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
-            return STREAM_CODEC;
-        }
-    };
+    public static final RecipeSerializer<BackToBlockRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);
 }

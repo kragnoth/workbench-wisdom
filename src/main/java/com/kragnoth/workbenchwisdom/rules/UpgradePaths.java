@@ -28,7 +28,7 @@ import net.minecraft.world.item.crafting.Ingredient;
  *       when the new item has no crafting recipe to go by. Merged the same way.</li>
  * </ul>
  */
-public final class UpgradePaths extends SimpleJsonResourceReloadListener {
+public final class UpgradePaths extends SimpleJsonResourceReloadListener<com.google.gson.JsonElement> {
     public record Step(String to, Ingredient ingredient) {}
 
     public record Data(Map<String, List<Step>> materials, Map<String, Integer> tools, Map<String, Integer> armor) {
@@ -66,7 +66,7 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener {
     }
 
     public UpgradePaths() {
-        super(new Gson(), WorkbenchWisdom.MODID);  // PORT? 0.80 SimpleJsonResourceReloadListener.<init>(Gson, String) -> void -> ContextAwareReloadListener.<init>() -> void [same name, new signature; constructor]
+        super(net.minecraft.util.ExtraCodecs.JSON, net.minecraft.resources.FileToIdConverter.json(WorkbenchWisdom.MODID));
     }
 
     @Override
@@ -100,7 +100,7 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener {
             JsonObject o = e.getAsJsonObject();
             String to = o.get("to").getAsString();
             // an ingredient naming an item from a mod that isn't installed just doesn't apply
-            Ingredient.CODEC.parse(JsonOps.INSTANCE, o.get("ingredient")).resultOrPartial(  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
+            Ingredient.CODEC.parse(JsonOps.INSTANCE, o.get("ingredient")).resultOrPartial(
                     err -> WorkbenchWisdom.LOG.debug("{}: {} -> {} skipped: {}", file, material, to, err))
                     .ifPresent(i -> out.add(new Step(to, i)));
         }

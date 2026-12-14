@@ -1,5 +1,15 @@
 package com.kragnoth.workbenchwisdom.rules;
 
+import java.util.Collection;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.item.crafting.PlacementInfo;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+
 import com.kragnoth.workbenchwisdom.recipe.BackToBlockRecipe;
 import com.kragnoth.workbenchwisdom.recipe.FamilyCutRecipe;
 import java.util.ArrayList;
@@ -46,10 +56,67 @@ public final class RecipeIndex {
 
     private record Pair(Item from, Item to) {}
 
-    private static final Map<RecipeManager, RecipeIndex> CACHE = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, RecipeIndex> CACHE = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * 26.1.2: recipes live on the server. The server reads its RecipeManager; a client reads the crafting,
+     * stonecutting and smithing recipes the server syncs for this ({@link ClientRecipes}).
+     */
     public static RecipeIndex of(Level level) {
-        return CACHE.computeIfAbsent(level.getRecipeManager(), m -> new RecipeIndex(m, level.registryAccess()));  // PORT? 0.66 Level.getRecipeManager() -> RecipeManager -> ServerLevel.recipeAccess() -> RecipeManager [callsite 4/9]
+        if (level instanceof ServerLevel sl) {
+            RecipeManager m = sl.recipeAccess();
+            return CACHE.computeIfAbsent(m, k -> new RecipeIndex(m.getRecipes(), level));
+        }
+        RecipeMap map = ClientRecipes.map();
+        return CACHE.computeIfAbsent(map, k -> new RecipeIndex(map.values(), level));
+    }
+
+    /** What the client got from the server (set from RecipesReceivedEvent, see WorkbenchWisdom). */
+    public static final class ClientRecipes {
+        private static RecipeMap map = RecipeMap.EMPTY;
+
+        public static RecipeMap map() {
+            return map;
+        }
+
+        public static void set(RecipeMap m) {
+            map = m;
+        }
+    }
+
+    /** Every recipe of one type: the server's, or what the client was sent (26.1.2: no getAllRecipesFor). */
+    @SuppressWarnings("unchecked")
+    public static <T extends Recipe<?>> List<RecipeHolder<T>> recipes(Level level, RecipeType<T> type) {
+        Collection<RecipeHolder<?>> all = level instanceof ServerLevel sl ? sl.recipeAccess().getRecipes() : ClientRecipes.map().values();
+        List<RecipeHolder<T>> out = new ArrayList<>();
+        for (RecipeHolder<?> h : all) {
+            if (h.value().getType() == type) {
+                out.add((RecipeHolder<T>) h);
+            }
+        }
+        return out;
+    }
+
+    /** Item stacks an ingredient accepts (26.1.2: ingredients are holder sets). */
+    public static ItemStack[] stacks(Ingredient i) {
+        return i.items().map(ItemStack::new).toArray(ItemStack[]::new);
+    }
+
+    /** A recipe's ingredients, empty slots left out (26.1.2: from its placement info). */
+    static List<Ingredient> ingredients(Recipe<?> r) {
+        PlacementInfo p = r.placementInfo();
+        return p.isImpossibleToPlace() ? List.of() : p.ingredients();
+    }
+
+    /** What a recipe shows as its result (26.1.2: recipes have no getResultItem; read the display). */
+    static ItemStack result(Recipe<?> r, ContextMap ctx) {
+        for (RecipeDisplay d : r.display()) {
+            ItemStack s = d.result().resolveForFirstStack(ctx);
+            if (!s.isEmpty()) {
+                return s;
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     private final Map<Item, List<Source>> sources = new HashMap<>();
@@ -60,14 +127,15 @@ public final class RecipeIndex {
     private final Set<Pair> smithingMakes = new HashSet<>();
 
     @SuppressWarnings("unchecked")
-    private RecipeIndex(RecipeManager manager, RegistryAccess ra) {
-        for (RecipeHolder<?> h : manager.getRecipes()) {
+    private RecipeIndex(Collection<RecipeHolder<?>> recipes, Level level) {
+        ContextMap ra = SlotDisplayContext.fromLevel(level);
+        for (RecipeHolder<?> h : recipes) {
             try {
                 if (h.value() instanceof SingleItemRecipe cut && cut.getType() == net.minecraft.world.item.crafting.RecipeType.STONECUTTING) {
-                    ItemStack result = cut.getResultItem(ra);  // PORT? 0.65 SingleItemRecipe.getResultItem(HolderLookup.Provider) -> ItemStack -> SingleItemRecipe.result() -> ItemStackTemplate [body overlap 100%]
-                    Ingredient in = cut.getIngredients().get(0);  // PORT? 0.00 SingleItemRecipe.getIngredients() -> NonNullList: removed, no replacement found
+                    ItemStack result = result(cut, ra);
+                    Ingredient in = cut.input();
                     if (!(cut instanceof FamilyCutRecipe)) {
-                        for (ItemStack s : in.getItems()) {  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
+                        for (ItemStack s : stacks(in)) {
                             realCuts.add(new Pair(s.getItem(), result.getItem()));
                         }
                     }
@@ -77,17 +145,14 @@ public final class RecipeIndex {
                     }
                 } else if (h.value() instanceof CraftingRecipe c && !(c instanceof BackToBlockRecipe)) {
                     crafting.add((RecipeHolder<CraftingRecipe>) h);
-                    ItemStack result = c.isSpecial() ? ItemStack.EMPTY : c.getResultItem(ra);  // PORT? 0.58 Recipe.getResultItem(HolderLookup.Provider) -> ItemStack -> RecipeButton.hasMultipleRecipes() -> boolean [callsite 2/3]
+                    ItemStack result = c.isSpecial() ? ItemStack.EMPTY : result(c, ra);
                     if (result.isEmpty()) {
                         continue;
                     }
                     craftedBy.computeIfAbsent(result.getItem(), k -> new ArrayList<>()).add(c);
                     Item same = null;
                     int count = 0;
-                    for (Ingredient i : c.getIngredients()) {  // PORT? 0.00 Recipe.getIngredients() -> NonNullList: removed, no replacement found
-                        if (i.isEmpty()) {
-                            continue;
-                        }
+                    for (Ingredient i : ingredients(c)) {
                         Item one = single(i);
                         if (one == null || (same != null && one != same)) {
                             same = null;
@@ -101,9 +166,9 @@ public final class RecipeIndex {
                         add(result.getItem(), new Source(same, count, result.getCount(), false));
                     }
                 } else if (h.value() instanceof SmithingTransformRecipe s) {
-                    Item result = s.getResultItem(ra).getItem();  // PORT? 0.00 SmithingTransformRecipe.getResultItem(HolderLookup.Provider) -> ItemStack: removed, no replacement found
-                    smithingAdds.putIfAbsent(result, s.addition);
-                    for (ItemStack base : s.base.getItems()) {  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
+                    Item result = result(s, ra).getItem();
+                    s.additionIngredient().ifPresent(a -> smithingAdds.putIfAbsent(result, a));
+                    for (ItemStack base : stacks(s.baseIngredient())) {
                         smithingMakes.add(new Pair(base.getItem(), result));
                     }
                 }
@@ -119,7 +184,7 @@ public final class RecipeIndex {
 
     /** The one item an ingredient stands for, or null if it's several (a tag of planks) or none. */
     private static Item single(Ingredient i) {
-        ItemStack[] items = i.getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
+        ItemStack[] items = stacks(i);
         if (items.length == 0) {
             return null;
         }
@@ -159,12 +224,12 @@ public final class RecipeIndex {
         if (recipes == null) {
             return OptionalInt.empty();
         }
-        ItemStack[] mats = material.getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
+        ItemStack[] mats = stacks(material);
         int best = Integer.MAX_VALUE;
         for (CraftingRecipe r : recipes) {
             int n = 0;
-            for (Ingredient i : r.getIngredients()) {  // PORT? 0.00 Recipe.getIngredients() -> NonNullList: removed, no replacement found
-                if (!i.isEmpty() && overlaps(i, mats)) {
+            for (Ingredient i : ingredients(r)) {
+                if (overlaps(i, mats)) {
                     n++;
                 }
             }
@@ -192,9 +257,9 @@ public final class RecipeIndex {
         Material best = null;
         for (CraftingRecipe r : craftedBy.get(result)) {
             Map<String, Material> groups = new java.util.LinkedHashMap<>();
-            for (Ingredient i : r.getIngredients()) {  // PORT? 0.00 Recipe.getIngredients() -> NonNullList: removed, no replacement found
-                ItemStack[] items = i.getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
-                if (i.isEmpty() || items.length == 0 || items[0].is(net.minecraft.world.item.Items.STICK)) {
+            for (Ingredient i : ingredients(r)) {
+                ItemStack[] items = stacks(i);
+                if (items.length == 0 || items[0].is(net.minecraft.world.item.Items.STICK)) {
                     continue;
                 }
                 String key = java.util.Arrays.stream(items).map(st -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).toString())
@@ -217,8 +282,8 @@ public final class RecipeIndex {
             return false;
         }
         for (CraftingRecipe r : recipes) {
-            for (Ingredient i : r.getIngredients()) {  // PORT? 0.00 Recipe.getIngredients() -> NonNullList: removed, no replacement found
-                for (ItemStack s : i.getItems()) {  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
+            for (Ingredient i : ingredients(r)) {
+                for (ItemStack s : stacks(i)) {
                     if (com.kragnoth.workbenchwisdom.gear.Gear.isGear(s)) {
                         return true;
                     }

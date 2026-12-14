@@ -1,16 +1,14 @@
 package com.kragnoth.workbenchwisdom.gear;
 
+import com.kragnoth.workbenchwisdom.compat.ItemKinds;
+import net.minecraft.world.item.Items;
+
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ArmorItem;  // PORT? 0.00 import net.minecraft.world.item.ArmorItem: class removed
-import net.minecraft.world.item.BookItem;  // PORT? 0.00 import net.minecraft.world.item.BookItem: class removed
 import net.minecraft.world.item.BrushItem;
-import net.minecraft.world.item.ElytraItem;  // PORT? 0.00 import net.minecraft.world.item.ElytraItem: class removed
-import net.minecraft.world.item.EnchantedBookItem;  // PORT? 0.00 import net.minecraft.world.item.EnchantedBookItem: class removed
-import net.minecraft.world.item.Equipable;  // PORT? 0.00 import net.minecraft.world.item.Equipable: class removed
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.FlintAndSteelItem;
 import net.minecraft.world.item.Item;
@@ -19,7 +17,6 @@ import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.ShearsItem;
 import net.minecraft.world.item.ShieldItem;
-import net.minecraft.world.item.TieredItem;  // PORT? 0.00 import net.minecraft.world.item.TieredItem: class removed
 import net.minecraft.world.item.TridentItem;
 
 /**
@@ -43,25 +40,26 @@ public final class Gear {
             return Kind.NONE;
         }
         Item item = s.getItem();
-        if (item instanceof ArmorItem a && a.getType() == ArmorItem.Type.BODY) {  // PORT? 0.32 ArmorItem.Type.BODY : ArmorItem.Type -> Items.RESIN_BRICK_SLAB : Item [callsite 0.5/1] | 0.00 class ArmorItem removed | 0.00 ArmorItem.getType() -> ArmorItem.Type: removed, no replacement found | 0.00 class ArmorItem removed
-            return Kind.NONE;
+        // 26.1.2: ArmorItem / TieredItem / Equipable / ElytraItem / BookItem are gone: read the data components
+        EquipmentSlot slot = ItemKinds.equipSlot(s);
+        if (slot == EquipmentSlot.BODY) {
+            return Kind.NONE; // horse / wolf armour
         }
-        if (s.is(ARMOR) || item instanceof ArmorItem) {  // PORT? 0.00 class ArmorItem removed
+        if (s.is(ARMOR) || ItemKinds.isArmor(s)) {
             return Kind.ARMOR;
         }
         if (s.is(TOOLS)) {
             return Kind.TOOL;
         }
         boolean wears = s.isDamageableItem() || item.getDefaultInstance().has(DataComponents.MAX_DAMAGE);
-        boolean enchantable = item.getEnchantmentValue(s) > 0 && !(item instanceof BookItem) && !(item instanceof EnchantedBookItem);  // PORT? 0.00 IItemExtension.getEnchantmentValue(ItemStack) -> int: removed, no replacement found | 0.00 class BookItem removed | 0.00 class EnchantedBookItem removed
-        Equipable eq = Equipable.get(s);  // PORT? 0.71 Equipable.get(ItemStack) -> Equipable -> Equippable.slot() -> EquipmentSlot [callsite 3/3] | 0.00 class Equipable removed | 0.00 class Equipable removed
-        if (eq != null && eq.getEquipmentSlot().getType() == EquipmentSlot.Type.HUMANOID_ARMOR  // PORT? 0.81 Equipable.getEquipmentSlot() -> EquipmentSlot -> Equippable.slot() -> EquipmentSlot [callsite 3/3; other class]
-                && (wears || enchantable || item instanceof ElytraItem)) {  // PORT? 0.00 class ElytraItem removed
+        boolean enchantable = ItemKinds.enchantability(s) > 0 && !s.is(Items.BOOK) && !s.is(Items.ENCHANTED_BOOK);
+        if (slot != null && slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR
+                && (wears || enchantable || s.has(DataComponents.GLIDER))) {
             return Kind.ARMOR;
         }
-        if (item instanceof TieredItem || item instanceof ProjectileWeaponItem || item instanceof TridentItem || item instanceof MaceItem  // PORT? 0.00 class TieredItem removed
+        if (ItemKinds.isTool(s) || item instanceof ProjectileWeaponItem || item instanceof TridentItem || item instanceof MaceItem
                 || item instanceof ShieldItem || item instanceof FishingRodItem || item instanceof ShearsItem
-                || item instanceof FlintAndSteelItem || item instanceof BrushItem || s.has(DataComponents.TOOL)) {
+                || item instanceof FlintAndSteelItem || item instanceof BrushItem || s.has(DataComponents.TOOL) || s.has(DataComponents.WEAPON)) {
             return Kind.TOOL;
         }
         return wears && (enchantable || s.isEnchantable()) ? Kind.TOOL : Kind.NONE;

@@ -29,23 +29,20 @@ public record UpgradeRecipe(Ingredient base, Ingredient addition, int count, Ite
     }
 
     @Override
-    public ItemStack assemble(BenchInput input, HolderLookup.Provider registries) {  // PORT? 0.89 override Recipe.assemble(RecipeInput, HolderLookup.Provider) -> ItemStack -> Recipe.assemble(RecipeInput) -> ItemStack [callsite 3/4]
+    public ItemStack assemble(BenchInput input) {
         return input.base().transmuteCopy(result.getItem(), 1);
     }
 
-    @Override
-    public boolean canCraftInDimensions(int width, int height) {  // PORT? 0.00 override Recipe.canCraftInDimensions(int, int) -> boolean: removed, no replacement found
+        public boolean canCraftInDimensions(int width, int height) {
         return true;
     }
 
-    @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {  // PORT? 0.58 override Recipe.getResultItem(HolderLookup.Provider) -> ItemStack -> RecipeButton.hasMultipleRecipes() -> boolean [callsite 2/3]
+        public ItemStack getResultItem(HolderLookup.Provider registries) {
         return result;
     }
 
-    @Override
-    public NonNullList<Ingredient> getIngredients() {  // PORT? 0.00 override Recipe.getIngredients() -> NonNullList: removed, no replacement found
-        return NonNullList.of(Ingredient.EMPTY, base, addition);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
+        public java.util.List<Ingredient> getIngredients() {
+        return java.util.List.of(base, addition);
     }
 
     @Override
@@ -54,38 +51,49 @@ public record UpgradeRecipe(Ingredient base, Ingredient addition, int count, Ite
     }
 
     @Override
-    public RecipeSerializer<?> getSerializer() {
+    public RecipeSerializer<UpgradeRecipe> getSerializer() {
         return WorkbenchWisdom.UPGRADE_SERIALIZER.get();
     }
 
     @Override
-    public RecipeType<?> getType() {
+    public RecipeType<UpgradeRecipe> getType() {
         return WorkbenchWisdom.UPGRADE.get();
     }
 
     private static final MapCodec<UpgradeRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Ingredient.CODEC.fieldOf("base").forGetter(UpgradeRecipe::base),  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
-            Ingredient.CODEC.fieldOf("addition").forGetter(UpgradeRecipe::addition),  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
+            Ingredient.CODEC.fieldOf("base").forGetter(UpgradeRecipe::base),
+            Ingredient.CODEC.fieldOf("addition").forGetter(UpgradeRecipe::addition),
             Codec.intRange(1, 64).optionalFieldOf("count", 1).forGetter(UpgradeRecipe::count),
-            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(UpgradeRecipe::result)  // PORT? 0.00 ItemStack.STRICT_CODEC : Codec: removed, no replacement found
+            ItemStack.CODEC.fieldOf("result").forGetter(UpgradeRecipe::result)
     ).apply(i, UpgradeRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, UpgradeRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, UpgradeRecipe::base,
             Ingredient.CONTENTS_STREAM_CODEC, UpgradeRecipe::addition,
             ByteBufCodecs.VAR_INT, UpgradeRecipe::count,
-            ItemStack.STREAM_CODEC, UpgradeRecipe::result,  // PORT? 0.70 ItemStack.STREAM_CODEC : StreamCodec -> ItemStackTemplate.STREAM_CODEC : StreamCodec [callsite 4/6]
+            ItemStack.STREAM_CODEC, UpgradeRecipe::result,
             UpgradeRecipe::new);
 
-    public static final RecipeSerializer<UpgradeRecipe> SERIALIZER = new RecipeSerializer<>() {
-        @Override
-        public MapCodec<UpgradeRecipe> codec() {
-            return CODEC;
-        }
+    public static final RecipeSerializer<UpgradeRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);
 
-        @Override
-        public StreamCodec<RegistryFriendlyByteBuf, UpgradeRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
-            return STREAM_CODEC;
-        }
-    };
+    // 26.1.2: recipes declare placement / book category / notification / group themselves.
+    @Override
+    public net.minecraft.world.item.crafting.PlacementInfo placementInfo() {
+        return net.minecraft.world.item.crafting.PlacementInfo.NOT_PLACEABLE;
+    }
+
+    @Override
+    public net.minecraft.world.item.crafting.RecipeBookCategory recipeBookCategory() {
+        return net.minecraft.world.item.crafting.RecipeBookCategories.CRAFTING_MISC;
+    }
+
+    @Override
+    public boolean showNotification() {
+        return false;
+    }
+
+    @Override
+    public String group() {
+        return "";
+    }
 }

@@ -106,7 +106,10 @@ public final class GeneratedPack extends AbstractPackResources {
     public IoSupplier<InputStream> getRootResource(String... path) {
         if (path.length == 1 && path[0].equals(PACK_META)) {
             JsonObject pack = new JsonObject();
-            pack.addProperty("pack_format", SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA));  // PORT? 0.92 WorldVersion.getPackVersion(PackType) -> int: now returns PackFormat
+            // 26.1.2: pack_format alone is gone for new packs; declare min/max_format (the running game's data version)
+            int fmt = SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA).major();
+            pack.addProperty("min_format", fmt);
+            pack.addProperty("max_format", fmt);
             pack.addProperty("description", "Workbench Wisdom: block families");
             JsonObject root = new JsonObject();
             root.add("pack", pack);

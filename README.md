@@ -95,7 +95,7 @@ Everything else is datapack data, so it can ship with a pack and changes on `/re
 - **Upgrade paths** (overrides; none ship with the mod), `data/<namespace>/workbenchwisdom/upgrade_paths/*.json`:
   ```json
   { "materials": {
-      "copper": [ { "to": "bronze", "ingredient": { "tag": "c:ingots/bronze" } } ],
+      "copper": [ { "to": "bronze", "ingredient": "#c:ingots/bronze" } ],
       "mekasuit": []
   } }
   ```

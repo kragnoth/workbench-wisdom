@@ -8,10 +8,10 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;  // PORT? 0.00 import net.minecraft.client.gui.GuiGraphicsExtractor: class removed
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -31,7 +31,7 @@ class SalvageCategory implements IRecipeCategory<BenchRules.Salvage> {
     }
 
     @Override
-    public RecipeType<BenchRules.Salvage> getRecipeType() {
+    public IRecipeType<BenchRules.Salvage> getRecipeType() {
         return WorkbenchWisdomJei.SALVAGES;
     }
 
@@ -59,12 +59,12 @@ class SalvageCategory implements IRecipeCategory<BenchRules.Salvage> {
     public void setRecipe(IRecipeLayoutBuilder b, BenchRules.Salvage s, IFocusGroup focuses) {
         int batch = s.smallestBatch();
         int back = s.gear() ? (int) Math.round(s.perItem()) : (int) Math.floor(batch * s.perItem() + 1e-9);
-        b.addSlot(RecipeIngredientRole.INPUT, 1, 1).addItemStack(new ItemStack(s.item(), batch)).setBackground(slot, -1, -1);
-        b.addSlot(RecipeIngredientRole.OUTPUT, 98, 1).addItemStack(s.material().copyWithCount(Math.max(1, back))).setBackground(slot, -1, -1);
+        b.addSlot(RecipeIngredientRole.INPUT, 1, 1).add(new ItemStack(s.item(), batch)).setBackground(slot, -1, -1);
+        b.addSlot(RecipeIngredientRole.OUTPUT, 98, 1).add(s.material().copyWithCount(Math.max(1, back))).setBackground(slot, -1, -1);
     }
 
     @Override
-    public void draw(BenchRules.Salvage s, IRecipeSlotsView view, GuiGraphicsExtractor g, double mx, double my) {  // PORT? 0.00 class GuiGraphicsExtractor removed
+    public void draw(BenchRules.Salvage s, IRecipeSlotsView view, GuiGraphicsExtractor g, double mx, double my) {
         arrow.draw(g, 40, 1);
         Component note;
         if (s.gear()) {
@@ -73,6 +73,6 @@ class SalvageCategory implements IRecipeCategory<BenchRules.Salvage> {
             int max = new ItemStack(s.item()).getMaxStackSize();
             note = Component.translatable("jei.workbenchwisdom.salvage_stack", max, (int) Math.floor(max * s.perItem() + 1e-9));
         }
-        g.text(Minecraft.getInstance().font, note, 1, 21, 0xFF808080, false);  // PORT? 0.00 GuiGraphicsExtractor.text(Font, Component, int, int, int, boolean) -> int: removed, no replacement found
+        g.text(Minecraft.getInstance().font, note, 1, 21, 0xFF808080, false);
     }
 }

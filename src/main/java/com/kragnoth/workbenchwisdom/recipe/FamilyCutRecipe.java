@@ -12,6 +12,8 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
@@ -27,21 +29,25 @@ public class FamilyCutRecipe extends StonecutterRecipe {
     private final Item input;
 
     public FamilyCutRecipe(Item input, ItemStack result) {
-        super("", Ingredient.of(input), result);  // PORT? 0.97 StonecutterRecipe.<init>(String, Ingredient, ItemStack) -> void -> StonecutterRecipe.<init>(Recipe.CommonInfo, Ingredient, ItemStackTemplate) -> void [callsite 2/2; constructor]
+        super(new Recipe.CommonInfo(false), Ingredient.of(input), ItemStackTemplate.fromNonEmptyStack(result));
         this.input = input;
+        this.resultStack = result.copy();
     }
 
-    public Item input() {
+    private final ItemStack resultStack;
+
+    // 26.1.2: SingleItemRecipe has its own input() (Ingredient) and result(); these are the codec's fields
+    public Item inputItem() {
         return input;
     }
 
-    public ItemStack result() {
-        return result;  // PORT? 0.00 SingleItemRecipe.result : ItemStack: private, no replacement found
+    public ItemStack resultStack() {
+        return resultStack;
     }
 
     /** Whether this cut adds something the stonecutter doesn't already do. */
     public boolean isNeeded(Level level) {
-        return Config.FAMILY_CUTTING.get() && !RecipeIndex.of(level).isRealCut(input, result.getItem());  // PORT? 0.00 SingleItemRecipe.result : ItemStack: private, no replacement found
+        return Config.FAMILY_CUTTING.get() && !RecipeIndex.of(level).isRealCut(input, resultStack.getItem());
     }
 
     @Override
@@ -50,29 +56,20 @@ public class FamilyCutRecipe extends StonecutterRecipe {
     }
 
     @Override
-    public RecipeSerializer<?> getSerializer() {
-        return WorkbenchWisdom.FAMILY_CUTTING_SERIALIZER.get();
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public RecipeSerializer<StonecutterRecipe> getSerializer() {
+        return (RecipeSerializer) WorkbenchWisdom.FAMILY_CUTTING_SERIALIZER.get(); // 26.1.2: parent declares its own type
     }
 
     private static final MapCodec<FamilyCutRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            BuiltInRegistries.ITEM.byNameCodec().fieldOf("input").forGetter(FamilyCutRecipe::input),
-            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(FamilyCutRecipe::result)  // PORT? 0.00 ItemStack.STRICT_CODEC : Codec: removed, no replacement found
+            BuiltInRegistries.ITEM.byNameCodec().fieldOf("input").forGetter(FamilyCutRecipe::inputItem),
+            ItemStack.CODEC.fieldOf("result").forGetter(FamilyCutRecipe::resultStack)
     ).apply(i, FamilyCutRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, FamilyCutRecipe> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.registry(Registries.ITEM), FamilyCutRecipe::input,
-            ItemStack.STREAM_CODEC, FamilyCutRecipe::result,  // PORT? 0.70 ItemStack.STREAM_CODEC : StreamCodec -> ItemStackTemplate.STREAM_CODEC : StreamCodec [callsite 4/6]
+            ByteBufCodecs.registry(Registries.ITEM), FamilyCutRecipe::inputItem,
+            ItemStack.STREAM_CODEC, FamilyCutRecipe::resultStack,
             FamilyCutRecipe::new);
 
-    public static final RecipeSerializer<FamilyCutRecipe> SERIALIZER = new RecipeSerializer<>() {
-        @Override
-        public MapCodec<FamilyCutRecipe> codec() {
-            return CODEC;
-        }
-
-        @Override
-        public StreamCodec<RegistryFriendlyByteBuf, FamilyCutRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
-            return STREAM_CODEC;
-        }
-    };
+    public static final RecipeSerializer<FamilyCutRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);
 }

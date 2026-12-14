@@ -2,7 +2,7 @@ package com.kragnoth.workbenchwisdom.client;
 
 import com.kragnoth.workbenchwisdom.WorkbenchWisdom;
 import com.kragnoth.workbenchwisdom.bench.ReforgingMenu;
-import net.minecraft.client.gui.GuiGraphicsExtractor;  // PORT? 0.00 import net.minecraft.client.gui.GuiGraphicsExtractor: class removed
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.ItemCombinerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -21,16 +21,16 @@ public class ReforgingScreen extends ItemCombinerScreen<ReforgingMenu> {
     }
 
     @Override
-    protected void renderErrorIcon(GuiGraphicsExtractor g, int x, int y) {  // PORT? 0.00 override ItemCombinerScreen.renderErrorIcon(GuiGraphicsExtractor, int, int) -> void: removed, no replacement found | 0.00 class GuiGraphicsExtractor removed
+    protected void extractErrorIcon(GuiGraphicsExtractor g, int x, int y) {
         if (menu.getSlot(ReforgingMenu.BASE).hasItem() && menu.getSlot(ReforgingMenu.ADDITION).hasItem()
                 && !menu.getSlot(ReforgingMenu.RESULT).hasItem()) {
-            g.blitSprite(ERROR, x + 98, y + 44, 28, 21);  // PORT? 0.00 GuiGraphicsExtractor.blitSprite(Identifier, int, int, int, int) -> void: removed, no replacement found
+            g.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, ERROR, x + 98, y + 44, 28, 21);
         }
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {  // PORT? 0.69 override AbstractContainerScreen.extractLabels(GuiGraphicsExtractor, int, int) -> void -> AbstractContainerScreen.extractLabels(GuiGraphicsExtractor, int, int) -> void [body overlap 78%] | 0.00 class GuiGraphicsExtractor removed
-        super.renderLabels(g, mouseX, mouseY);  // PORT? 0.69 AbstractContainerScreen.extractLabels(GuiGraphicsExtractor, int, int) -> void -> AbstractContainerScreen.extractLabels(GuiGraphicsExtractor, int, int) -> void [body overlap 78%]
+    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        super.extractLabels(g, mouseX, mouseY);
         Component line = null;
         int colour = GREEN;
         switch (menu.mode()) {
@@ -43,7 +43,7 @@ public class ReforgingScreen extends ItemCombinerScreen<ReforgingMenu> {
                 }
             }
             case UPGRADE -> {
-                ItemStack[] mats = menu.action().material().getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
+                ItemStack[] mats = menu.action().material() == null ? new ItemStack[0] : com.kragnoth.workbenchwisdom.rules.RecipeIndex.stacks(menu.action().material());
                 Component name = mats.length > 0 ? mats[0].getHoverName() : Component.literal("?");
                 if (menu.number() > 0) {
                     line = Component.translatable("container.workbenchwisdom.needs_more", menu.number(), name);
@@ -63,8 +63,8 @@ public class ReforgingScreen extends ItemCombinerScreen<ReforgingMenu> {
         if (line != null) {
             int w = font.width(line);
             int x = imageWidth - 8 - w;
-            g.fill(x - 2, 67, imageWidth - 8, 79, 0x4F000000);  // PORT? 0.00 GuiGraphicsExtractor.fill(int, int, int, int, int) -> void: removed, no replacement found
-            g.text(font, line, x, 69, colour);  // PORT? 0.55 GuiGraphicsExtractor.text(Font, Component, int, int, int) -> int -> ActiveTextCollector.acceptScrollingWithDefaultCenter(Component, int, int, int, int) -> void [callsite 1/1]
+            g.fill(x - 2, 67, imageWidth - 8, 79, 0x4F000000);
+            g.text(font, line, x, 69, colour);
         }
     }
 }
