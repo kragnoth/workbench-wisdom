@@ -33,7 +33,7 @@ public class BackToBlockRecipe extends ShapedRecipe {
     private final Item block;
 
     public BackToBlockRecipe(Item piece, Item block) {
-        super("", CraftingBookCategory.BUILDING, pattern(piece), new ItemStack(block, isStairs(piece) ? 3 : 1));
+        super("", CraftingBookCategory.BUILDING, pattern(piece), new ItemStack(block, isStairs(piece) ? 3 : 1));  // PORT? 0.80 ShapedRecipe.<init>(String, CraftingBookCategory, ShapedRecipePattern, ItemStack) -> void -> ShapedRecipe.<init>(Recipe.CommonInfo, CraftingRecipe.CraftingBookInfo, ShapedRecipePattern, ItemStackTemplate) -> void [same name, new signature; constructor]
         this.piece = piece;
         this.block = block;
     }
@@ -87,7 +87,7 @@ public class BackToBlockRecipe extends ShapedRecipe {
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, BackToBlockRecipe> streamCodec() {
+        public StreamCodec<RegistryFriendlyByteBuf, BackToBlockRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
             return STREAM_CODEC;
         }
     };

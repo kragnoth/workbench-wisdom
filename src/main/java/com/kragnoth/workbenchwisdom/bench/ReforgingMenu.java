@@ -44,7 +44,7 @@ public class ReforgingMenu extends ItemCombinerMenu {
     }
 
     public ReforgingMenu(int id, Inventory inv, ContainerLevelAccess access) {
-        super(WorkbenchWisdom.REFORGING_MENU.get(), id, inv, access);
+        super(WorkbenchWisdom.REFORGING_MENU.get(), id, inv, access);  // PORT? 0.85 ItemCombinerMenu.<init>(MenuType, int, Inventory, ContainerLevelAccess) -> void -> ItemCombinerMenu.<init>(MenuType, int, Inventory, ContainerLevelAccess, ItemCombinerMenuSlotDefinition) -> void [same name, new signature; body overlap 63%; constructor]
         this.level = inv.player.level();
         addDataSlot(mode);
         addDataSlot(number);
@@ -52,7 +52,7 @@ public class ReforgingMenu extends ItemCombinerMenu {
     }
 
     @Override
-    protected ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {
+    protected ItemCombinerMenuSlotDefinition createInputSlotDefinitions() {  // PORT? 0.38 override ItemCombinerMenu.createInputSlotDefinitions() -> ItemCombinerMenuSlotDefinition -> ItemCombinerMenu.1.<init>(ItemCombinerMenu) -> void [callsite 0.5/1]
         return ItemCombinerMenuSlotDefinition.create()
                 .withSlot(BASE, 27, 47, s -> true)
                 .withSlot(ADDITION, 76, 47, s -> true)
@@ -91,7 +91,7 @@ public class ReforgingMenu extends ItemCombinerMenu {
     @Override
     protected void onTake(Player player, ItemStack stack) {
         BenchAction done = action; // shrinking the slots works the result out again
-        stack.onCraftedBy(player.level(), player, stack.getCount());
+        stack.onCraftedBy(player, stack.getCount());
         if (done.mode() == BenchAction.Mode.TRANSFER && !player.hasInfiniteMaterials()) {
             player.giveExperienceLevels(-done.levels());
         }
@@ -119,7 +119,7 @@ public class ReforgingMenu extends ItemCombinerMenu {
     }
 
     @Override
-    public int getSlotToQuickMoveTo(ItemStack stack) {
+    public int getSlotToQuickMoveTo(ItemStack stack) {  // PORT? 0.00 override ItemCombinerMenu.getSlotToQuickMoveTo(ItemStack) -> int: removed, no replacement found
         boolean leftFirst = Gear.isGear(stack) || BenchRules.of(level).hasRules(stack.getItem());
         return inputSlots.getItem(BASE).isEmpty() && leftFirst ? BASE : ADDITION;
     }

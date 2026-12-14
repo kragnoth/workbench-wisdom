@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -48,9 +48,9 @@ public final class RulesBuilder {
 
         List<BenchRules.Upgrade> upgrades = new ArrayList<>();
         Set<Item> upgradeDone = new HashSet<>();
-        for (RecipeHolder<UpgradeRecipe> h : level.getRecipeManager().getAllRecipesFor(WorkbenchWisdom.UPGRADE.get())) {
+        for (RecipeHolder<UpgradeRecipe> h : level.getRecipeManager().getAllRecipesFor(WorkbenchWisdom.UPGRADE.get())) {  // PORT? 0.66 Level.getRecipeManager() -> RecipeManager -> ServerLevel.recipeAccess() -> RecipeManager [callsite 4/9] | 0.35 RecipeManager.getAllRecipesFor(RecipeType) -> List -> SmithingMenu.<init>(int, Inventory, ContainerLevelAccess, Level) -> void [callsite 0.5/1]
             UpgradeRecipe r = h.value();
-            for (ItemStack base : r.base().getItems()) {
+            for (ItemStack base : r.base().getItems()) {  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
                 upgrades.add(new BenchRules.Upgrade(base.getItem(), r.result().getItem(), r.addition(), r.count()));
                 upgradeDone.add(base.getItem());
             }
@@ -86,9 +86,9 @@ public final class RulesBuilder {
 
         List<BenchRules.Salvage> salvage = new ArrayList<>();
         Set<Item> salvageDone = new HashSet<>();
-        for (RecipeHolder<SalvageRecipe> h : level.getRecipeManager().getAllRecipesFor(WorkbenchWisdom.SALVAGE.get())) {
+        for (RecipeHolder<SalvageRecipe> h : level.getRecipeManager().getAllRecipesFor(WorkbenchWisdom.SALVAGE.get())) {  // PORT? 0.66 Level.getRecipeManager() -> RecipeManager -> ServerLevel.recipeAccess() -> RecipeManager [callsite 4/9] | 0.35 RecipeManager.getAllRecipesFor(RecipeType) -> List -> SmithingMenu.<init>(int, Inventory, ContainerLevelAccess, Level) -> void [callsite 0.5/1]
             SalvageRecipe r = h.value();
-            for (ItemStack in : r.input().getItems()) {
+            for (ItemStack in : r.input().getItems()) {  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
                 if (salvageDone.add(in.getItem())) {
                     boolean gear = Gear.isGear(in);
                     salvage.add(new BenchRules.Salvage(in.getItem(), r.result().copyWithCount(1), r.result().getCount(), gear));
@@ -135,7 +135,7 @@ public final class RulesBuilder {
         out.add("");
         out.add("## Upgrades: item + count x material -> new item");
         for (BenchRules.Upgrade u : upgrades) {
-            ItemStack[] mats = u.material().getItems();
+            ItemStack[] mats = u.material().getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
             out.add(key(u.from()) + " + " + u.count() + " x " + (mats.length > 0 ? key(mats[0].getItem()) : "?")
                     + (mats.length > 1 ? " (or similar)" : "") + " -> " + key(u.to()));
         }
@@ -217,13 +217,13 @@ public final class RulesBuilder {
     private static BenchRules.Salvage gearSalvage(RecipeIndex idx, UpgradePaths.Data data, GearTiers.Entry e, double returns) {
         Ingredient added = idx.smithingAddition(e.item());
         if (added != null) {
-            ItemStack[] one = added.getItems();
+            ItemStack[] one = added.getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
             return Config.SALVAGE_SMITHED.get() && one.length > 0
                     ? new BenchRules.Salvage(e.item(), one[0].copyWithCount(1), 1, true) : null;
         }
         RecipeIndex.Material m = idx.material(e.item(), e.material());
         Ingredient material = m != null ? m.ingredient() : e.material();
-        ItemStack[] mats = material.getItems();
+        ItemStack[] mats = material.getItems();  // PORT? 0.00 Ingredient.getItems() -> ItemStack[]: removed, no replacement found
         if (mats.length == 0 || idx.isMadeFromGear(e.item())) {
             return null; // nothing to give back, or a variant of another piece (salvage that one instead)
         }
@@ -270,10 +270,10 @@ public final class RulesBuilder {
 
     /** A placeable block in its own right: not seeds and the like, whose item only plants a block. */
     private static boolean isBlock(Item item) {
-        return item instanceof net.minecraft.world.item.BlockItem && !(item instanceof net.minecraft.world.item.ItemNameBlockItem);
+        return item instanceof net.minecraft.world.item.BlockItem && !(item instanceof net.minecraft.world.item.ItemNameBlockItem);  // PORT? 0.00 class ItemNameBlockItem removed
     }
 
-    static ResourceLocation key(Item item) {
+    static Identifier key(Item item) {
         return BuiltInRegistries.ITEM.getKey(item);
     }
 }

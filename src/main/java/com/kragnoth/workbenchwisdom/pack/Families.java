@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 
@@ -31,7 +31,7 @@ public final class Families {
             if (!(item instanceof BlockItem)) {
                 continue;
             }
-            ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+            Identifier id = BuiltInRegistries.ITEM.getKey(item);
             String path = id.getPath();
             if (path.endsWith("_planks")) {
                 String wood = path.substring(0, path.length() - "_planks".length());
@@ -63,7 +63,7 @@ public final class Families {
             if (!(item instanceof BlockItem)) {
                 continue;
             }
-            ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+            Identifier id = BuiltInRegistries.ITEM.getKey(item);
             String path = id.getPath();
             String stem = path.endsWith("_slab") ? path.substring(0, path.length() - 5)
                     : path.endsWith("_stairs") ? path.substring(0, path.length() - 7) : null;
@@ -95,7 +95,7 @@ public final class Families {
     }
 
     private static Optional<Item> block(String namespace, String path) {
-        ResourceLocation rl = ResourceLocation.tryBuild(namespace, path);
+        Identifier rl = Identifier.tryBuild(namespace, path);
         if (rl == null) {
             return Optional.empty();
         }

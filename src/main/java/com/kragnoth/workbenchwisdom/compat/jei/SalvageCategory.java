@@ -11,7 +11,7 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;  // PORT? 0.00 import net.minecraft.client.gui.GuiGraphicsExtractor: class removed
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -64,7 +64,7 @@ class SalvageCategory implements IRecipeCategory<BenchRules.Salvage> {
     }
 
     @Override
-    public void draw(BenchRules.Salvage s, IRecipeSlotsView view, GuiGraphics g, double mx, double my) {
+    public void draw(BenchRules.Salvage s, IRecipeSlotsView view, GuiGraphicsExtractor g, double mx, double my) {  // PORT? 0.00 class GuiGraphicsExtractor removed
         arrow.draw(g, 40, 1);
         Component note;
         if (s.gear()) {
@@ -73,6 +73,6 @@ class SalvageCategory implements IRecipeCategory<BenchRules.Salvage> {
             int max = new ItemStack(s.item()).getMaxStackSize();
             note = Component.translatable("jei.workbenchwisdom.salvage_stack", max, (int) Math.floor(max * s.perItem() + 1e-9));
         }
-        g.drawString(Minecraft.getInstance().font, note, 1, 21, 0xFF808080, false);
+        g.text(Minecraft.getInstance().font, note, 1, 21, 0xFF808080, false);  // PORT? 0.00 GuiGraphicsExtractor.text(Font, Component, int, int, int, boolean) -> int: removed, no replacement found
     }
 }

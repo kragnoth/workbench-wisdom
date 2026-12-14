@@ -11,7 +11,7 @@ import com.kragnoth.workbenchwisdom.rules.RulesSync;
 import com.kragnoth.workbenchwisdom.rules.UpgradePaths;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
@@ -30,7 +30,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;  // PORT? 0.00 import net.neoforged.neoforge.event.AddReloadListenerEvent: class removed
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -97,11 +97,11 @@ public class WorkbenchWisdom {
         modBus.addListener((AddPackFindersEvent e) -> GeneratedPack.register(e));
         modBus.addListener((RegisterPayloadHandlersEvent e) -> RulesSync.register(e));
 
-        NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> e.addListener(new UpgradePaths()));
+        NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> e.addListener(new UpgradePaths()));  // PORT? 0.68 AddReloadListenerEvent.addListener(PreparableReloadListener) -> void -> SortedReloadListenerEvent.addListener(Identifier, PreparableReloadListener) -> void [callsite 1/1] | 0.00 class AddReloadListenerEvent removed
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> RulesSync.onSync(e));
     }
 
-    public static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath(MODID, path);
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MODID, path);
     }
 }

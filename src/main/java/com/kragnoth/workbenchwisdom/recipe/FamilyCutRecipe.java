@@ -27,7 +27,7 @@ public class FamilyCutRecipe extends StonecutterRecipe {
     private final Item input;
 
     public FamilyCutRecipe(Item input, ItemStack result) {
-        super("", Ingredient.of(input), result);
+        super("", Ingredient.of(input), result);  // PORT? 0.97 StonecutterRecipe.<init>(String, Ingredient, ItemStack) -> void -> StonecutterRecipe.<init>(Recipe.CommonInfo, Ingredient, ItemStackTemplate) -> void [callsite 2/2; constructor]
         this.input = input;
     }
 
@@ -36,12 +36,12 @@ public class FamilyCutRecipe extends StonecutterRecipe {
     }
 
     public ItemStack result() {
-        return result;
+        return result;  // PORT? 0.00 SingleItemRecipe.result : ItemStack: private, no replacement found
     }
 
     /** Whether this cut adds something the stonecutter doesn't already do. */
     public boolean isNeeded(Level level) {
-        return Config.FAMILY_CUTTING.get() && !RecipeIndex.of(level).isRealCut(input, result.getItem());
+        return Config.FAMILY_CUTTING.get() && !RecipeIndex.of(level).isRealCut(input, result.getItem());  // PORT? 0.00 SingleItemRecipe.result : ItemStack: private, no replacement found
     }
 
     @Override
@@ -56,12 +56,12 @@ public class FamilyCutRecipe extends StonecutterRecipe {
 
     private static final MapCodec<FamilyCutRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             BuiltInRegistries.ITEM.byNameCodec().fieldOf("input").forGetter(FamilyCutRecipe::input),
-            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(FamilyCutRecipe::result)
+            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(FamilyCutRecipe::result)  // PORT? 0.00 ItemStack.STRICT_CODEC : Codec: removed, no replacement found
     ).apply(i, FamilyCutRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, FamilyCutRecipe> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.registry(Registries.ITEM), FamilyCutRecipe::input,
-            ItemStack.STREAM_CODEC, FamilyCutRecipe::result,
+            ItemStack.STREAM_CODEC, FamilyCutRecipe::result,  // PORT? 0.70 ItemStack.STREAM_CODEC : StreamCodec -> ItemStackTemplate.STREAM_CODEC : StreamCodec [callsite 4/6]
             FamilyCutRecipe::new);
 
     public static final RecipeSerializer<FamilyCutRecipe> SERIALIZER = new RecipeSerializer<>() {
@@ -71,7 +71,7 @@ public class FamilyCutRecipe extends StonecutterRecipe {
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, FamilyCutRecipe> streamCodec() {
+        public StreamCodec<RegistryFriendlyByteBuf, FamilyCutRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
             return STREAM_CODEC;
         }
     };

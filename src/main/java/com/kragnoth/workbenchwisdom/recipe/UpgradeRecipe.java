@@ -29,23 +29,23 @@ public record UpgradeRecipe(Ingredient base, Ingredient addition, int count, Ite
     }
 
     @Override
-    public ItemStack assemble(BenchInput input, HolderLookup.Provider registries) {
+    public ItemStack assemble(BenchInput input, HolderLookup.Provider registries) {  // PORT? 0.89 override Recipe.assemble(RecipeInput, HolderLookup.Provider) -> ItemStack -> Recipe.assemble(RecipeInput) -> ItemStack [callsite 3/4]
         return input.base().transmuteCopy(result.getItem(), 1);
     }
 
     @Override
-    public boolean canCraftInDimensions(int width, int height) {
+    public boolean canCraftInDimensions(int width, int height) {  // PORT? 0.00 override Recipe.canCraftInDimensions(int, int) -> boolean: removed, no replacement found
         return true;
     }
 
     @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {
+    public ItemStack getResultItem(HolderLookup.Provider registries) {  // PORT? 0.58 override Recipe.getResultItem(HolderLookup.Provider) -> ItemStack -> RecipeButton.hasMultipleRecipes() -> boolean [callsite 2/3]
         return result;
     }
 
     @Override
-    public NonNullList<Ingredient> getIngredients() {
-        return NonNullList.of(Ingredient.EMPTY, base, addition);
+    public NonNullList<Ingredient> getIngredients() {  // PORT? 0.00 override Recipe.getIngredients() -> NonNullList: removed, no replacement found
+        return NonNullList.of(Ingredient.EMPTY, base, addition);  // PORT? 0.00 Ingredient.EMPTY : Ingredient: removed, no replacement found
     }
 
     @Override
@@ -64,17 +64,17 @@ public record UpgradeRecipe(Ingredient base, Ingredient addition, int count, Ite
     }
 
     private static final MapCodec<UpgradeRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Ingredient.CODEC_NONEMPTY.fieldOf("base").forGetter(UpgradeRecipe::base),
-            Ingredient.CODEC_NONEMPTY.fieldOf("addition").forGetter(UpgradeRecipe::addition),
+            Ingredient.CODEC.fieldOf("base").forGetter(UpgradeRecipe::base),  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
+            Ingredient.CODEC.fieldOf("addition").forGetter(UpgradeRecipe::addition),  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
             Codec.intRange(1, 64).optionalFieldOf("count", 1).forGetter(UpgradeRecipe::count),
-            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(UpgradeRecipe::result)
+            ItemStack.STRICT_CODEC.fieldOf("result").forGetter(UpgradeRecipe::result)  // PORT? 0.00 ItemStack.STRICT_CODEC : Codec: removed, no replacement found
     ).apply(i, UpgradeRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, UpgradeRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, UpgradeRecipe::base,
             Ingredient.CONTENTS_STREAM_CODEC, UpgradeRecipe::addition,
             ByteBufCodecs.VAR_INT, UpgradeRecipe::count,
-            ItemStack.STREAM_CODEC, UpgradeRecipe::result,
+            ItemStack.STREAM_CODEC, UpgradeRecipe::result,  // PORT? 0.70 ItemStack.STREAM_CODEC : StreamCodec -> ItemStackTemplate.STREAM_CODEC : StreamCodec [callsite 4/6]
             UpgradeRecipe::new);
 
     public static final RecipeSerializer<UpgradeRecipe> SERIALIZER = new RecipeSerializer<>() {
@@ -84,7 +84,7 @@ public record UpgradeRecipe(Ingredient base, Ingredient addition, int count, Ite
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, UpgradeRecipe> streamCodec() {
+        public StreamCodec<RegistryFriendlyByteBuf, UpgradeRecipe> streamCodec() {  // PORT? 0.00 override RecipeSerializer.streamCodec() -> StreamCodec: deprecated, no replacement found
             return STREAM_CODEC;
         }
     };

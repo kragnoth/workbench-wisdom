@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -66,15 +66,15 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener {
     }
 
     public UpgradePaths() {
-        super(new Gson(), WorkbenchWisdom.MODID);
+        super(new Gson(), WorkbenchWisdom.MODID);  // PORT? 0.80 SimpleJsonResourceReloadListener.<init>(Gson, String) -> void -> ContextAwareReloadListener.<init>() -> void [same name, new signature; constructor]
     }
 
     @Override
-    protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager rm, ProfilerFiller profiler) {
+    protected void apply(Map<Identifier, JsonElement> files, ResourceManager rm, ProfilerFiller profiler) {
         Map<String, List<Step>> materials = new LinkedHashMap<>();
         Map<String, Integer> tools = new LinkedHashMap<>();
         Map<String, Integer> armor = new LinkedHashMap<>();
-        for (Map.Entry<ResourceLocation, JsonElement> f : files.entrySet()) {
+        for (Map.Entry<Identifier, JsonElement> f : files.entrySet()) {
             String path = f.getKey().getPath();
             try {
                 JsonObject root = f.getValue().getAsJsonObject();
@@ -94,13 +94,13 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener {
         WorkbenchWisdom.LOG.info("Upgrade paths: {} materials, {} gear types", materials.size(), tools.size() + armor.size());
     }
 
-    private static List<Step> steps(ResourceLocation file, String material, JsonElement value) {
+    private static List<Step> steps(Identifier file, String material, JsonElement value) {
         List<Step> out = new ArrayList<>();
         for (JsonElement e : value.getAsJsonArray()) {
             JsonObject o = e.getAsJsonObject();
             String to = o.get("to").getAsString();
             // an ingredient naming an item from a mod that isn't installed just doesn't apply
-            Ingredient.CODEC_NONEMPTY.parse(JsonOps.INSTANCE, o.get("ingredient")).resultOrPartial(
+            Ingredient.CODEC.parse(JsonOps.INSTANCE, o.get("ingredient")).resultOrPartial(  // PORT~ 0.81 applied field: CODEC_NONEMPTY -> CODEC (check)
                     err -> WorkbenchWisdom.LOG.debug("{}: {} -> {} skipped: {}", file, material, to, err))
                     .ifPresent(i -> out.add(new Step(to, i)));
         }

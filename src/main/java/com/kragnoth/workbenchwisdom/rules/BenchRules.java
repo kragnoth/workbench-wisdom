@@ -38,7 +38,7 @@ public final class BenchRules {
     public record Salvage(Item item, ItemStack material, double perItem, boolean gear) {
         public static final StreamCodec<RegistryFriendlyByteBuf, Salvage> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.registry(Registries.ITEM), Salvage::item,
-                ItemStack.STREAM_CODEC, Salvage::material,
+                ItemStack.STREAM_CODEC, Salvage::material,  // PORT? 0.70 ItemStack.STREAM_CODEC : StreamCodec -> ItemStackTemplate.STREAM_CODEC : StreamCodec [callsite 4/6]
                 ByteBufCodecs.DOUBLE, Salvage::perItem,
                 ByteBufCodecs.BOOL, Salvage::gear,
                 Salvage::new);
@@ -74,7 +74,7 @@ public final class BenchRules {
 
     /** The rules for this side: the server's own, or the copy it sent this client. */
     public static BenchRules of(Level level) {
-        return level.isClientSide ? ClientRules.get() : ServerRules.get(level.getServer());
+        return level.isClientSide() ? ClientRules.get() : ServerRules.get(level.getServer());  // PORT? 0.78 Level.getServer() -> MinecraftServer -> ServerLevel.getServer() -> MinecraftServer [callsite 4/8; other class]
     }
 
     public List<Upgrade> upgrades(Item from) {

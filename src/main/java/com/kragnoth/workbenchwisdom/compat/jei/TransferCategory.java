@@ -10,7 +10,7 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;  // PORT? 0.00 import net.minecraft.client.gui.GuiGraphicsExtractor: class removed
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -61,11 +61,11 @@ class TransferCategory implements IRecipeCategory<WorkbenchWisdomJei.TransferExa
     }
 
     @Override
-    public void draw(WorkbenchWisdomJei.TransferExample e, IRecipeSlotsView view, GuiGraphics g, double mx, double my) {
+    public void draw(WorkbenchWisdomJei.TransferExample e, IRecipeSlotsView view, GuiGraphicsExtractor g, double mx, double my) {  // PORT? 0.00 class GuiGraphicsExtractor removed
         plus.draw(g, 22, 3);
         arrow.draw(g, 64, 1);
         var font = Minecraft.getInstance().font;
-        g.drawString(font, Component.translatable("container.repair.cost", e.cost()), 1, 21, 0xFF80FF20, true);
-        g.drawString(font, Component.translatable("jei.workbenchwisdom.transfer_note"), 1, 31, 0xFF808080, false);
+        g.text(font, Component.translatable("container.repair.cost", e.cost()), 1, 21, 0xFF80FF20, true);  // PORT? 0.00 GuiGraphicsExtractor.text(Font, Component, int, int, int, boolean) -> int: removed, no replacement found
+        g.text(font, Component.translatable("jei.workbenchwisdom.transfer_note"), 1, 31, 0xFF808080, false);  // PORT? 0.00 GuiGraphicsExtractor.text(Font, Component, int, int, int, boolean) -> int: removed, no replacement found
     }
 }

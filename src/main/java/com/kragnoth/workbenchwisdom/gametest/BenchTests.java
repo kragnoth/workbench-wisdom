@@ -6,7 +6,7 @@ import com.kragnoth.workbenchwisdom.bench.ReforgingMenu;
 import com.kragnoth.workbenchwisdom.rules.BenchRules;
 import java.util.List;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTest;  // PORT? 0.00 import net.minecraft.gametest.framework.GameTest: class removed
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -17,12 +17,12 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;  // PORT? 0.00 import net.neoforged.neoforge.gametest.GameTestHolder: class removed
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;  // PORT? 0.00 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate: class removed
 
 /** {@code ./gradlew runGameTestServer}: the bench's rules and the block-family recipes against vanilla's own items. */
-@GameTestHolder(WorkbenchWisdom.MODID)
-@PrefixGameTestTemplate(false)
+@GameTestHolder(WorkbenchWisdom.MODID)  // PORT? 0.00 class GameTestHolder removed
+@PrefixGameTestTemplate(false)  // PORT? 0.00 class PrefixGameTestTemplate removed
 public final class BenchTests {
     private BenchTests() {}
 
@@ -42,7 +42,7 @@ public final class BenchTests {
         }
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty")  // PORT? 0.00 class GameTest removed
     public static void salvageGear(GameTestHelper h) {
         expect(h, "diamond pickaxe", bench(h, new ItemStack(Items.DIAMOND_PICKAXE), ItemStack.EMPTY).result(), Items.DIAMOND, 2);
         expect(h, "iron chestplate", bench(h, new ItemStack(Items.IRON_CHESTPLATE), ItemStack.EMPTY).result(), Items.IRON_INGOT, 5);
@@ -55,12 +55,12 @@ public final class BenchTests {
         check(h, bench(h, broken, ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "a three-quarters-worn netherite sword gives nothing");
         check(h, bench(h, new ItemStack(Items.GOLDEN_SHOVEL), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "a one-ingot shovel gives nothing");
         ItemStack enchanted = new ItemStack(Items.DIAMOND_SWORD);
-        enchanted.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.SHARPNESS), 5);
+        enchanted.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 5);  // PORT~ 0.81 applied rename: registryOrThrow -> lookupOrThrow (check) | 0.87 applied rename: getHolderOrThrow -> getOrThrow (check)
         check(h, bench(h, enchanted, ItemStack.EMPTY).xp() > 0, "enchanted gear gives experience back");
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty")  // PORT? 0.00 class GameTest removed
     public static void salvageBlocks(GameTestHelper h) {
         BenchAction slabs = bench(h, new ItemStack(Items.STONE_SLAB, 64), ItemStack.EMPTY);
         expect(h, "64 stone slabs", slabs.result(), Items.STONE, 21);
@@ -74,10 +74,10 @@ public final class BenchTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty")  // PORT? 0.00 class GameTest removed
     public static void upgradeAndTransfer(GameTestHelper h) {
         ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
-        pick.enchant(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.FORTUNE), 3);
+        pick.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FORTUNE), 3);  // PORT~ 0.81 applied rename: registryOrThrow -> lookupOrThrow (check) | 0.87 applied rename: getHolderOrThrow -> getOrThrow (check)
         BenchAction short2 = bench(h, pick, new ItemStack(Items.DIAMOND, 2));
         check(h, short2.mode() == BenchAction.Mode.UPGRADE && short2.missing() == 1, "2 diamonds: needs 1 more, got " + short2);
         BenchAction up = bench(h, pick, new ItemStack(Items.DIAMOND, 5));
@@ -113,14 +113,14 @@ public final class BenchTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty")  // PORT? 0.00 class GameTest removed
     public static void blockFamilies(GameTestHelper h) {
-        var rm = h.getLevel().getRecipeManager();
-        var fromPlanks = rm.getRecipesFor(RecipeType.STONECUTTING, new SingleRecipeInput(new ItemStack(Items.OAK_PLANKS)), h.getLevel());
-        check(h, fromPlanks.stream().anyMatch(r -> r.value().getResultItem(h.getLevel().registryAccess()).is(Items.OAK_FENCE)), "oak planks cut into fences");
-        check(h, fromPlanks.stream().anyMatch(r -> r.value().getResultItem(h.getLevel().registryAccess()).is(Items.OAK_DOOR)), "oak planks cut into doors");
-        var fromStone = rm.getRecipesFor(RecipeType.STONECUTTING, new SingleRecipeInput(new ItemStack(Items.STONE)), h.getLevel());
-        long slabs = fromStone.stream().filter(r -> r.value().getResultItem(h.getLevel().registryAccess()).is(Items.STONE_SLAB)).count();
+        var rm = h.getLevel().recipeAccess();
+        var fromPlanks = rm.getRecipesFor(RecipeType.STONECUTTING, new SingleRecipeInput(new ItemStack(Items.OAK_PLANKS)), h.getLevel());  // PORT? 0.00 RecipeManager.getRecipesFor(RecipeType, RecipeInput, Level) -> List: removed, no replacement found
+        check(h, fromPlanks.stream().anyMatch(r -> r.value().getResultItem(h.getLevel().registryAccess()).is(Items.OAK_FENCE)), "oak planks cut into fences");  // PORT? 0.65 SingleItemRecipe.getResultItem(HolderLookup.Provider) -> ItemStack -> SingleItemRecipe.result() -> ItemStackTemplate [body overlap 100%]
+        check(h, fromPlanks.stream().anyMatch(r -> r.value().getResultItem(h.getLevel().registryAccess()).is(Items.OAK_DOOR)), "oak planks cut into doors");  // PORT? 0.65 SingleItemRecipe.getResultItem(HolderLookup.Provider) -> ItemStack -> SingleItemRecipe.result() -> ItemStackTemplate [body overlap 100%]
+        var fromStone = rm.getRecipesFor(RecipeType.STONECUTTING, new SingleRecipeInput(new ItemStack(Items.STONE)), h.getLevel());  // PORT? 0.00 RecipeManager.getRecipesFor(RecipeType, RecipeInput, Level) -> List: removed, no replacement found
+        long slabs = fromStone.stream().filter(r -> r.value().getResultItem(h.getLevel().registryAccess()).is(Items.STONE_SLAB)).count();  // PORT? 0.65 SingleItemRecipe.getResultItem(HolderLookup.Provider) -> ItemStack -> SingleItemRecipe.result() -> ItemStackTemplate [body overlap 100%]
         check(h, slabs == 1, "stone to stone slab listed once, not " + slabs);
 
         expect(h, "two stone slabs side by side", craft(h, 2, 1, Items.STONE_SLAB), Items.STONE, 1);
@@ -136,7 +136,7 @@ public final class BenchTests {
             grid.add(new ItemStack(item));
         }
         CraftingInput in = CraftingInput.of(w, ht, grid);
-        return h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, in, h.getLevel())
-                .map(r -> r.value().assemble(in, h.getLevel().registryAccess())).orElse(ItemStack.EMPTY);
+        return h.getLevel().recipeAccess().getRecipeFor(RecipeType.CRAFTING, in, h.getLevel())
+                .map(r -> r.value().assemble(in)).orElse(ItemStack.EMPTY);  // PORT~ 0.89 applied args: , h.getLevel().registryAccess() -> (removed) (check)
     }
 }

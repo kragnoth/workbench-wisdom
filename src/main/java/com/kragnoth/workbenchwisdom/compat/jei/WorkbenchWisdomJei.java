@@ -22,7 +22,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -48,7 +48,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
     public record TransferExample(ItemStack base, ItemStack donor, ItemStack result, int cost) {}
 
     @Override
-    public ResourceLocation getPluginUid() {
+    public Identifier getPluginUid() {
         return WorkbenchWisdom.id("jei");
     }
 
@@ -83,7 +83,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
         }
         List<RecipeHolder<StonecutterRecipe>> cuts = new ArrayList<>();
         List<RecipeHolder<CraftingRecipe>> crafts = new ArrayList<>();
-        for (RecipeHolder<?> h : level.getRecipeManager().getRecipes()) {
+        for (RecipeHolder<?> h : level.getRecipeManager().getRecipes()) {  // PORT? 0.66 Level.getRecipeManager() -> RecipeManager -> ServerLevel.recipeAccess() -> RecipeManager [callsite 4/9]
             if (h.value() instanceof FamilyCutRecipe c && !c.isNeeded(level)) {
                 cuts.add((RecipeHolder) h);
             } else if (h.value() instanceof BackToBlockRecipe b && !b.isValid(level)) {
@@ -95,7 +95,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
     }
 
     private static List<TransferExample> examples(RegistryAccess ra) {
-        Registry<Enchantment> reg = ra.registryOrThrow(Registries.ENCHANTMENT);
+        Registry<Enchantment> reg = ra.lookupOrThrow(Registries.ENCHANTMENT);  // PORT~ 0.81 applied rename: registryOrThrow -> lookupOrThrow (check)
         return List.of(
                 example(Items.DIAMOND_PICKAXE, Items.IRON_PICKAXE, reg, Enchantments.EFFICIENCY, 5, Enchantments.UNBREAKING, 3, Enchantments.FORTUNE, 3),
                 example(Items.DIAMOND_SWORD, Items.IRON_SWORD, reg, Enchantments.SHARPNESS, 5, Enchantments.LOOTING, 3, Enchantments.UNBREAKING, 3),
@@ -107,7 +107,7 @@ public class WorkbenchWisdomJei implements IModPlugin {
         ItemStack base = new ItemStack(baseItem);
         ItemStack donor = new ItemStack(donorItem);
         for (int i = 0; i + 1 < enchants.length; i += 2) {
-            Holder<Enchantment> h = reg.getHolderOrThrow((ResourceKey<Enchantment>) enchants[i]);
+            Holder<Enchantment> h = reg.getOrThrow((ResourceKey<Enchantment>) enchants[i]);  // PORT~ 0.87 applied rename: getHolderOrThrow -> getOrThrow (check)
             donor.enchant(h, (Integer) enchants[i + 1]);
         }
         return new TransferExample(base, donor, EnchantTransfer.result(base, donor), EnchantTransfer.cost(base, donor));

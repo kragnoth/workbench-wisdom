@@ -12,7 +12,7 @@ import java.util.TreeMap;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.AbstractPackResources;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
@@ -33,7 +33,7 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
 public final class GeneratedPack extends AbstractPackResources {
     public static final String ID = WorkbenchWisdom.MODID + "_block_families";
 
-    private Map<ResourceLocation, byte[]> files;
+    private Map<Identifier, byte[]> files;
 
     private GeneratedPack(PackLocationInfo info) {
         super(info);
@@ -62,7 +62,7 @@ public final class GeneratedPack extends AbstractPackResources {
         }
     }
 
-    private synchronized Map<ResourceLocation, byte[]> files() {
+    private synchronized Map<Identifier, byte[]> files() {
         if (files == null) {
             files = new TreeMap<>();
             int cuts = 0;
@@ -74,7 +74,7 @@ public final class GeneratedPack extends AbstractPackResources {
                 result.addProperty("id", key(c.result()).toString());
                 result.addProperty("count", c.count());
                 o.add("result", result);
-                ResourceLocation r = key(c.result());
+                Identifier r = key(c.result());
                 put("recipe/cutting/" + r.getNamespace() + "/" + r.getPath() + "_from_" + key(c.input()).getPath() + ".json", o);
                 cuts++;
             }
@@ -84,7 +84,7 @@ public final class GeneratedPack extends AbstractPackResources {
                 o.addProperty("type", WorkbenchWisdom.MODID + ":back_to_block");
                 o.addProperty("piece", key(p.piece()).toString());
                 o.addProperty("block", key(p.block()).toString());
-                ResourceLocation r = key(p.piece());
+                Identifier r = key(p.piece());
                 put("recipe/back_to_block/" + r.getNamespace() + "/" + r.getPath() + ".json", o);
                 pieces++;
             }
@@ -98,7 +98,7 @@ public final class GeneratedPack extends AbstractPackResources {
         files.put(WorkbenchWisdom.id(path), json.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static ResourceLocation key(Item item) {
+    private static Identifier key(Item item) {
         return BuiltInRegistries.ITEM.getKey(item);
     }
 
@@ -106,7 +106,7 @@ public final class GeneratedPack extends AbstractPackResources {
     public IoSupplier<InputStream> getRootResource(String... path) {
         if (path.length == 1 && path[0].equals(PACK_META)) {
             JsonObject pack = new JsonObject();
-            pack.addProperty("pack_format", SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA));
+            pack.addProperty("pack_format", SharedConstants.getCurrentVersion().packVersion(PackType.SERVER_DATA));  // PORT? 0.92 WorldVersion.getPackVersion(PackType) -> int: now returns PackFormat
             pack.addProperty("description", "Workbench Wisdom: block families");
             JsonObject root = new JsonObject();
             root.add("pack", pack);
@@ -117,7 +117,7 @@ public final class GeneratedPack extends AbstractPackResources {
     }
 
     @Override
-    public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
+    public IoSupplier<InputStream> getResource(PackType type, Identifier location) {
         if (type != PackType.SERVER_DATA) {
             return null;
         }
@@ -131,7 +131,7 @@ public final class GeneratedPack extends AbstractPackResources {
             return;
         }
         String prefix = path.endsWith("/") ? path : path + "/";
-        for (Map.Entry<ResourceLocation, byte[]> f : files().entrySet()) {
+        for (Map.Entry<Identifier, byte[]> f : files().entrySet()) {
             if (f.getKey().getPath().startsWith(prefix)) {
                 byte[] bytes = f.getValue();
                 output.accept(f.getKey(), () -> new ByteArrayInputStream(bytes));
