@@ -60,6 +60,17 @@ public final class BenchTests {
         check(h, slabs.baseUse() == 63, "64 stone slabs use 63, not " + slabs.baseUse());
         expect(h, "64 stone bricks", bench(h, new ItemStack(Items.STONE_BRICKS, 64), ItemStack.EMPTY).result(), Items.STONE, 42);
         expect(h, "3 polished andesite", bench(h, new ItemStack(Items.POLISHED_ANDESITE, 3), ItemStack.EMPTY).result(), Items.ANDESITE, 2);
+        // a door is 1 plank at the stonecutter: 64 planks -> 64 doors -> 42 planks, never more than went in
+        for (Item wood : new Item[] {Items.OAK_DOOR, Items.OAK_TRAPDOOR, Items.OAK_STAIRS, Items.OAK_PRESSURE_PLATE}) {
+            expect(h, "64 " + wood, bench(h, new ItemStack(wood, 64), ItemStack.EMPTY).result(), Items.OAK_PLANKS, 42);
+        }
+        // the same for everything any mod's blocks can be cut into
+        BenchRules rules = BenchRules.of(h.getLevel());
+        for (var cut : com.kragnoth.workbenchwisdom.pack.Families.cuts()) {
+            BenchRules.Salvage s = rules.salvage(cut.result());
+            check(h, s == null || s.gear() || !s.material().is(cut.input()) || s.perItem() * cut.count() <= 1,
+                    cut + " salvages for more than it took: " + (s == null ? 0 : s.perItem()));
+        }
         check(h, bench(h, new ItemStack(Items.STONE_SLAB, 1), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "one slab is too little");
         check(h, bench(h, new ItemStack(Items.IRON_BLOCK), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "iron blocks already uncraft");
         check(h, bench(h, new ItemStack(Items.IRON_INGOT, 64), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "ingots already uncraft");

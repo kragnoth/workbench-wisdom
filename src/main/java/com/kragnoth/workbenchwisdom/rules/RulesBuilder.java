@@ -264,7 +264,8 @@ public final class RulesBuilder {
         if (best == null) {
             return null;
         }
-        double per = best.cost() * returns;
+        // the stonecutter may make it for less than its recipe does (a door from 1 plank, not 2)
+        double per = Math.min(best.cost(), idx.cheapest(item, best.input())) * returns;
         return per > 0 ? new BenchRules.Salvage(item, new ItemStack(best.input()), per, false) : null;
     }
 
