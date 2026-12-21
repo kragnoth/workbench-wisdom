@@ -83,7 +83,12 @@ public final class BenchTests {
                 "tool and armour don't pair");
 
         // armour ranked by the game: total protection, toughness, knockback resistance, durability
-        expect(h, "leather helmet + gold", bench(h, new ItemStack(Items.LEATHER_HELMET), new ItemStack(Items.GOLD_INGOT, 5)).result(),
+        // (copper, new since 1.21.9, comes between leather and gold; the bench goes up one tier at a time)
+        expect(h, "leather helmet + copper", bench(h, new ItemStack(Items.LEATHER_HELMET), new ItemStack(Items.COPPER_INGOT, 5)).result(),
+                Items.COPPER_HELMET, 1);
+        check(h, bench(h, new ItemStack(Items.LEATHER_HELMET), new ItemStack(Items.GOLD_INGOT, 5)).mode() == BenchAction.Mode.NONE,
+                "leather doesn't skip copper");
+        expect(h, "copper helmet + gold", bench(h, new ItemStack(Items.COPPER_HELMET), new ItemStack(Items.GOLD_INGOT, 5)).result(),
                 Items.GOLDEN_HELMET, 1);
         expect(h, "gold chestplate + iron", bench(h, new ItemStack(Items.GOLDEN_CHESTPLATE), new ItemStack(Items.IRON_INGOT, 8)).result(),
                 Items.CHAINMAIL_CHESTPLATE, 1);
@@ -91,6 +96,10 @@ public final class BenchTests {
                 Items.IRON_BOOTS, 1);
         expect(h, "wooden sword + cobblestone", bench(h, new ItemStack(Items.WOODEN_SWORD), new ItemStack(Items.COBBLESTONE, 2)).result(),
                 Items.STONE_SWORD, 1);
+        expect(h, "stone sword + iron", bench(h, new ItemStack(Items.STONE_SWORD), new ItemStack(Items.IRON_INGOT, 2)).result(),
+                Items.IRON_SWORD, 1);
+        expect(h, "iron sword + diamonds", bench(h, new ItemStack(Items.IRON_SWORD), new ItemStack(Items.DIAMOND, 2)).result(),
+                Items.DIAMOND_SWORD, 1);
 
         // and through the menu, as a player would
         Player player = h.makeMockPlayer(GameType.SURVIVAL);

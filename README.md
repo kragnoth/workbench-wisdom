@@ -41,7 +41,7 @@ goes up to the next tier of its kind, for the new tier's repair material (what t
   Pickaxes, axes, shovels, hoes and swords are grouped by what they are, any other tiered tool by the last word of its
   name (every mod's `_paxel` together).
 - **Armour** ranks by its material across the whole set: total protection, then toughness, knockback resistance and
-  durability. In vanilla that's leather → gold → chainmail → iron → diamond. A lone piece like the turtle shell isn't
+  durability. In vanilla that's leather → copper → gold → chainmail → iron → diamond. A lone piece like the turtle shell isn't
   a step on the ladder, but upgrades onward itself.
 - Where several mods have gear at the next tier, the bench offers the one from the same mod first, then vanilla's.
   Netherite stays the smithing table's.

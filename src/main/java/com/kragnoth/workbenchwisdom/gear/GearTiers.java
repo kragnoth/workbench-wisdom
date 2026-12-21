@@ -29,10 +29,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * word of its name (iron_paxel and osmium_paxel are both "paxel"), armour by slot.
  * <ul>
  *   <li>Tools rank by what they can mine: iron ore, diamond ore, obsidian. Wood and gold mine the same, so they're one
- *       tier; so are a mod's copper and stone.</li>
+ *       tier; so are copper and stone.</li>
  *   <li>Armour ranks by what its whole set gives, read from the pieces' own stats: armour plus toughness (plus a
  *       little for knockback resistance), durability breaking ties. A material is one tier in every slot: leather,
- *       gold, chainmail, iron, diamond.</li>
+ *       copper, gold, chainmail, iron, diamond.</li>
  * </ul>
  * Each entry's material is its repair ingredient: what the anvil mends it with.
  */
@@ -157,26 +157,36 @@ public final class GearTiers {
         return null;
     }
 
+    /**
+     * The blocks a tool of this tier can't get drops from. Swords and spears have no such rule themselves (a sword's
+     * tool component only covers cobwebs and the like), so they rank with the tools of their repair material.
+     */
     private static HolderSet<Block> incorrectBlocks(ItemStack st) {
-        Tool tool = st.get(DataComponents.TOOL);
-        if (tool == null) {
-            // a weapon (sword, spear): rank it with the tools of its repair material
-            for (Item other : BuiltInRegistries.ITEM) {
-                ItemStack o = other.getDefaultInstance();
-                Tool t = o.get(DataComponents.TOOL);
-                Repairable a = st.get(DataComponents.REPAIRABLE), b = o.get(DataComponents.REPAIRABLE);
-                if (t != null && a != null && b != null && a.items().unwrapKey().isPresent() && a.items().unwrapKey().equals(b.items().unwrapKey())) {
-                    tool = t;
-                    break;
+        HolderSet<Block> own = deniedDrops(st);
+        Repairable a = st.get(DataComponents.REPAIRABLE);
+        if (own != null || a == null || a.items().unwrapKey().isEmpty()) {
+            return own;
+        }
+        for (Item other : BuiltInRegistries.ITEM) {
+            ItemStack o = other.getDefaultInstance();
+            Repairable b = o.get(DataComponents.REPAIRABLE);
+            if (b != null && a.items().unwrapKey().equals(b.items().unwrapKey())) {
+                HolderSet<Block> denied = deniedDrops(o);
+                if (denied != null) {
+                    return denied;
                 }
             }
-            if (tool == null) {
-                return null;
-            }
         }
-        for (Tool.Rule r : tool.rules()) {
-            if (r.correctForDrops().isPresent() && !r.correctForDrops().get()) {
-                return r.blocks();
+        return null;
+    }
+
+    private static HolderSet<Block> deniedDrops(ItemStack st) {
+        Tool tool = st.get(DataComponents.TOOL);
+        if (tool != null) {
+            for (Tool.Rule r : tool.rules()) {
+                if (r.correctForDrops().isPresent() && !r.correctForDrops().get()) {
+                    return r.blocks();
+                }
             }
         }
         return null;
