@@ -9,6 +9,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -20,7 +21,12 @@ import net.minecraft.world.level.Level;
  * down into {@code result} (worn gear gives less in proportion). Takes priority over what the bench works out by
  * itself; {@code salvage.returns} doesn't apply, the result is exactly what the pack says.
  */
-public record SalvageRecipe(Ingredient input, ItemStack result) implements Recipe<BenchInput> {
+public record SalvageRecipe(Ingredient input, ItemStackTemplate output) implements Recipe<BenchInput> {
+    /** A new stack of the result. The recipe keeps a template: items have no components yet while recipes load. */
+    public ItemStack result() {
+        return output.create();
+    }
+
     @Override
     public boolean matches(BenchInput in, Level level) {
         return in.addition().isEmpty() && input.test(in.base());
@@ -28,7 +34,7 @@ public record SalvageRecipe(Ingredient input, ItemStack result) implements Recip
 
     @Override
     public ItemStack assemble(BenchInput in) {
-        return result.copy();
+        return result();
     }
 
         public boolean canCraftInDimensions(int width, int height) {
@@ -36,7 +42,7 @@ public record SalvageRecipe(Ingredient input, ItemStack result) implements Recip
     }
 
         public ItemStack getResultItem(HolderLookup.Provider registries) {
-        return result;
+        return result();
     }
 
         public java.util.List<Ingredient> getIngredients() {
@@ -60,12 +66,12 @@ public record SalvageRecipe(Ingredient input, ItemStack result) implements Recip
 
     private static final MapCodec<SalvageRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Ingredient.CODEC.fieldOf("input").forGetter(SalvageRecipe::input),
-            ItemStack.CODEC.fieldOf("result").forGetter(SalvageRecipe::result)
+            ItemStackTemplate.CODEC.fieldOf("result").forGetter(SalvageRecipe::output)
     ).apply(i, SalvageRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, SalvageRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, SalvageRecipe::input,
-            ItemStack.STREAM_CODEC, SalvageRecipe::result,
+            ItemStackTemplate.STREAM_CODEC, SalvageRecipe::output,
             SalvageRecipe::new);
 
     public static final RecipeSerializer<SalvageRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);

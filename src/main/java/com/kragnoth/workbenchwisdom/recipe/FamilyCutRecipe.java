@@ -11,7 +11,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -28,26 +27,27 @@ import net.minecraft.world.level.Level;
 public class FamilyCutRecipe extends StonecutterRecipe {
     private final Item input;
 
-    public FamilyCutRecipe(Item input, ItemStack result) {
-        super(new Recipe.CommonInfo(false), Ingredient.of(input), ItemStackTemplate.fromNonEmptyStack(result));
+    public FamilyCutRecipe(Item input, ItemStackTemplate output) {
+        super(new Recipe.CommonInfo(false), Ingredient.of(input), output);
         this.input = input;
-        this.resultStack = result.copy();
+        this.output = output;
     }
 
-    private final ItemStack resultStack;
+    /** A template, not a stack: items have no components yet while recipes load. */
+    private final ItemStackTemplate output;
 
     // 26.1.2: SingleItemRecipe has its own input() (Ingredient) and result(); these are the codec's fields
     public Item inputItem() {
         return input;
     }
 
-    public ItemStack resultStack() {
-        return resultStack;
+    public ItemStackTemplate output() {
+        return output;
     }
 
     /** Whether this cut adds something the stonecutter doesn't already do. */
     public boolean isNeeded(Level level) {
-        return Config.FAMILY_CUTTING.get() && !RecipeIndex.of(level).isRealCut(input, resultStack.getItem());
+        return Config.FAMILY_CUTTING.get() && !RecipeIndex.of(level).isRealCut(input, output.item().value());
     }
 
     @Override
@@ -63,12 +63,12 @@ public class FamilyCutRecipe extends StonecutterRecipe {
 
     private static final MapCodec<FamilyCutRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             BuiltInRegistries.ITEM.byNameCodec().fieldOf("input").forGetter(FamilyCutRecipe::inputItem),
-            ItemStack.CODEC.fieldOf("result").forGetter(FamilyCutRecipe::resultStack)
+            ItemStackTemplate.CODEC.fieldOf("result").forGetter(FamilyCutRecipe::output)
     ).apply(i, FamilyCutRecipe::new));
 
     private static final StreamCodec<RegistryFriendlyByteBuf, FamilyCutRecipe> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.registry(Registries.ITEM), FamilyCutRecipe::inputItem,
-            ItemStack.STREAM_CODEC, FamilyCutRecipe::resultStack,
+            ItemStackTemplate.STREAM_CODEC, FamilyCutRecipe::output,
             FamilyCutRecipe::new);
 
     public static final RecipeSerializer<FamilyCutRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);

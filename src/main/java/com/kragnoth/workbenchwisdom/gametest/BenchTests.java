@@ -145,7 +145,8 @@ public final class BenchTests {
             "salvage_gear", BenchTests::salvageGear,
             "salvage_blocks", BenchTests::salvageBlocks,
             "upgrade_and_transfer", BenchTests::upgradeAndTransfer,
-            "block_families", BenchTests::blockFamilies);
+            "block_families", BenchTests::blockFamilies,
+            "recipes_load", BenchTests::recipesLoad);
 
     static {
         TESTS.forEach((name, fn) -> FUNCTIONS.register(name, () -> fn));
@@ -158,5 +159,20 @@ public final class BenchTests {
             e.registerTest(WorkbenchWisdom.id(name), new net.minecraft.gametest.framework.FunctionGameTestInstance(fn,
                     new net.minecraft.gametest.framework.TestData<>(env, WorkbenchWisdom.id("empty"), 100, 0, true)));
         }
+    }
+
+    /** Every kind of recipe with a result parses while the game loads (items have no components yet at that point). */
+    public static void recipesLoad(GameTestHelper h) {
+        long cuts = h.getLevel().recipeAccess().getRecipes().stream()
+                .filter(r -> r.value() instanceof com.kragnoth.workbenchwisdom.recipe.FamilyCutRecipe).count();
+        check(h, cuts > 100, "only " + cuts + " block family cuts loaded");
+        var ops = h.getLevel().registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        for (String json : new String[] {
+                "{\"type\":\"workbenchwisdom:upgrade\",\"base\":\"minecraft:iron_sword\",\"addition\":\"minecraft:diamond\",\"count\":2,\"result\":{\"id\":\"minecraft:diamond_sword\"}}",
+                "{\"type\":\"workbenchwisdom:salvage\",\"input\":\"minecraft:anvil\",\"result\":{\"id\":\"minecraft:iron_ingot\",\"count\":9}}"}) {
+            net.minecraft.world.item.crafting.Recipe.CODEC.parse(ops, com.google.gson.JsonParser.parseString(json))
+                    .getOrThrow(e -> new IllegalStateException(json + ": " + e));
+        }
+        h.succeed();
     }
 }
