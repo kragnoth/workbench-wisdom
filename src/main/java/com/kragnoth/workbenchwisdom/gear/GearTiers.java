@@ -51,40 +51,51 @@ public final class GearTiers {
     /** Every tiered tool and armour piece in the game. */
     public static List<Entry> scan() {
         List<Entry> out = new ArrayList<>();
-        // each armour material's whole-set protection, and each piece's own
+        // each armour material's best piece in each slot, and each piece's own protection
         Map<Object, Integer> pieces = new java.util.HashMap<>();
-        Map<Object, Double> sets = new java.util.HashMap<>();
-        Map<Item, Double> own = new java.util.HashMap<>();
+        Map<Object, Map<ArmorItem.Type, Item>> sets = new LinkedHashMap<>();
+        Map<Item, Double> own = new LinkedHashMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
             if (item instanceof ArmorItem a && a.getType() != ArmorItem.Type.BODY) {
-                pieces.merge(a.getMaterial(), 1, Integer::sum);
+                Object mat = a.getMaterial();
+                pieces.merge(mat, 1, Integer::sum);
                 try {
-                    double p = protection(item);
-                    own.put(item, p);
-                    sets.merge(a.getMaterial(), p, Double::sum);
+                    own.put(item, protection(item));
+                    sets.computeIfAbsent(mat, k -> new java.util.EnumMap<>(ArmorItem.Type.class))
+                            .merge(a.getType(), item, (x, y) -> own.get(y) > own.get(x) ? y : x);
                 } catch (RuntimeException ignored) {
                     // a modded piece that can't report its stats outside the game: it counts for nothing
                 }
             }
         }
-        // A lone piece (the turtle shell) has no set to compare. It ranks with the best set whose piece in the same
-        // slot it matches (a turtle shell protects like an iron helmet), and it's never upgraded into: it's a special
-        // item, not a tier, though it upgrades onward itself.
+        // A material without a piece in every slot (the turtle shell, a diving helmet and boots) has no whole set to
+        // compare. It's the same tier as the whole set mended with the same thing (copper diving gear is copper), or if
+        // there's none it can match, the best whole set whose pieces in the same slots it matches (a turtle shell
+        // protects like an iron helmet).
         Map<Item, Double> setScore = new java.util.HashMap<>();
         for (Item item : own.keySet()) {
             ArmorItem a = (ArmorItem) item;
-            if (pieces.get(a.getMaterial()) >= 2) {
-                setScore.put(item, sets.get(a.getMaterial()));
-                continue;
-            }
-            double best = 0;
-            for (Map.Entry<Item, Double> other : own.entrySet()) {
-                ArmorItem b = (ArmorItem) other.getKey();
-                if (b.getType() == a.getType() && pieces.get(b.getMaterial()) >= 2 && other.getValue() <= own.get(item) + 1e-9) {
-                    best = Math.max(best, sets.get(b.getMaterial()));
+            Map<ArmorItem.Type, Item> set = sets.get(a.getMaterial());
+            Item like = item;
+            double score = total(set, set.keySet(), own);
+            if (set.size() < 4) {
+                double best = -1;
+                boolean kin = false;
+                for (Map<ArmorItem.Type, Item> other : sets.values()) {
+                    double whole = total(other, other.keySet(), own);
+                    if (other.size() < 4 || total(other, set.keySet(), own) > score + 1e-9) {
+                        continue;
+                    }
+                    boolean same = sameRepair(item, other.get(a.getType()));
+                    if (same == kin ? whole > best : same) {
+                        kin = same;
+                        best = whole;
+                        like = other.get(a.getType());
+                    }
                 }
+                score = Math.max(best, best < 0 ? score : 0);
             }
-            setScore.put(item, best);
+            setScore.put(item, score * 1000.0 + Math.min(9999, like.getDefaultInstance().getMaxDamage()) / 1_000_000.0);
         }
         for (Item item : BuiltInRegistries.ITEM) {
             try {
@@ -100,13 +111,25 @@ public final class GearTiers {
         return out;
     }
 
+    private static double total(Map<ArmorItem.Type, Item> set, Set<ArmorItem.Type> slots, Map<Item, Double> own) {
+        return slots.stream().mapToDouble(s -> own.get(set.get(s))).sum();
+    }
+
+    private static boolean sameRepair(Item a, Item b) {
+        try {
+            Ingredient other = ((ArmorItem) b).getMaterial().value().repairIngredient().get();
+            return java.util.Arrays.stream(((ArmorItem) a).getMaterial().value().repairIngredient().get().getItems()).anyMatch(other);
+        } catch (RuntimeException e) {
+            return false; // a modded material that can't say
+        }
+    }
+
     private static Entry entry(Item item, Map<Item, Double> setScore) {
         if (item instanceof ArmorItem armor) {
             if (armor.getType() == ArmorItem.Type.BODY) {
                 return null;
             }
-            int durability = Math.min(9999, item.getDefaultInstance().getMaxDamage());
-            double rank = setScore.getOrDefault(item, 0.0) * 1000.0 + durability / 1_000_000.0;
+            double rank = setScore.getOrDefault(item, 0.0);
             ArmorMaterial m = armor.getMaterial().value();
             return new Entry(item, "armor:" + armor.getType().getName(), rank, m.repairIngredient().get(), true);
         }

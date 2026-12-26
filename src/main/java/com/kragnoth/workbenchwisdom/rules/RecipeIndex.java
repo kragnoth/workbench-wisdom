@@ -53,6 +53,8 @@ public final class RecipeIndex {
     }
 
     private final Map<Item, List<Source>> sources = new HashMap<>();
+    /** Workbench Wisdom's own cuts: not what an item is "made of" (they follow names), but they do make it cheaper. */
+    private final Map<Item, List<Source>> familyCuts = new HashMap<>();
     private final Map<Item, List<CraftingRecipe>> craftedBy = new HashMap<>();
     private final List<RecipeHolder<CraftingRecipe>> crafting = new ArrayList<>();
     private final Set<Pair> realCuts = new HashSet<>();
@@ -70,6 +72,10 @@ public final class RecipeIndex {
                         for (ItemStack s : in.getItems()) {
                             realCuts.add(new Pair(s.getItem(), result.getItem()));
                         }
+                    }
+                    if (cut instanceof FamilyCutRecipe family) {
+                        familyCuts.computeIfAbsent(result.getItem(), k -> new ArrayList<>())
+                                .add(new Source(family.input(), 1, result.getCount(), true));
                     }
                     Item single = cut instanceof FamilyCutRecipe ? null : single(in); // those follow names, not recipes
                     if (single != null && !result.isEmpty() && single != result.getItem()) {
@@ -136,6 +142,32 @@ public final class RecipeIndex {
         return sources.getOrDefault(item, List.of());
     }
 
+    /**
+     * The least {@code material} one {@code item} can be made for, through as many as three steps, our own family cuts
+     * included: a door is 2 planks at the crafting table but 1 at the stonecutter. Infinite if it can't be.
+     */
+    public double cheapest(Item item, Item material) {
+        return cheapest(item, material, 3);
+    }
+
+    private double cheapest(Item item, Item material, int steps) {
+        if (item == material) {
+            return 1;
+        }
+        double best = Double.POSITIVE_INFINITY;
+        if (steps > 0) {
+            for (Source s : sources(item)) {
+                best = Math.min(best, s.cost() * cheapest(s.input(), material, steps - 1));
+            }
+            if (com.kragnoth.workbenchwisdom.Config.FAMILY_CUTTING.get()) {
+                for (Source s : familyCuts.getOrDefault(item, List.of())) {
+                    best = Math.min(best, s.cost() * cheapest(s.input(), material, steps - 1));
+                }
+            }
+        }
+        return best;
+    }
+
     public Set<Item> madeItems() {
         return sources.keySet();
     }
@@ -178,8 +210,8 @@ public final class RecipeIndex {
 
     /**
      * What a piece of gear is made of, read from its cheapest crafting recipe as loaded (so a KubeJS or datapack
-     * recipe that swaps blocks for ingots is what counts): its repair material if the recipe uses it, otherwise
-     * whatever ingredient the recipe uses most of (sticks aside). Null when nothing crafts it.
+     * recipe that swaps blocks for ingots is what counts): its repair material if every recipe uses it, otherwise
+     * whatever ingredient the cheapest recipe uses most of (sticks aside). Null when nothing crafts it.
      */
     public Material material(Item result, Ingredient repair) {
         OptionalInt made = madeFrom(result, repair);
@@ -201,10 +233,14 @@ public final class RecipeIndex {
                         .sorted().collect(java.util.stream.Collectors.joining(","));
                 groups.merge(key, new Material(i, 1), (x, y) -> new Material(x.ingredient(), x.count() + 1));
             }
+            Material most = null;
             for (Material m : groups.values()) {
-                if (best == null || m.count() > best.count()) {
-                    best = m;
+                if (most == null || m.count() > most.count()) {
+                    most = m;
                 }
+            }
+            if (most != null && (best == null || most.count() < best.count())) {
+                best = most;
             }
         }
         return best;

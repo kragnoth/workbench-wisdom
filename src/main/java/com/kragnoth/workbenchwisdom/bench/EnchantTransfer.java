@@ -43,10 +43,10 @@ public final class EnchantTransfer {
         if (!Config.TRANSFER_XP.get()) {
             return 0;
         }
-        int cost = base.getOrDefault(DataComponents.REPAIR_COST, 0) + donor.getOrDefault(DataComponents.REPAIR_COST, 0);
+        long cost = (long) base.getOrDefault(DataComponents.REPAIR_COST, 0) + donor.getOrDefault(DataComponents.REPAIR_COST, 0);
         for (var e : donor.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).entrySet()) {
-            cost += e.getKey().value().getAnvilCost() * e.getIntValue();
+            cost += (long) e.getKey().value().getAnvilCost() * e.getIntValue();
         }
-        return Math.max(1, cost);
+        return (int) Math.max(1, Math.min(Short.MAX_VALUE, cost)); // the screen is sent it as a short
     }
 }

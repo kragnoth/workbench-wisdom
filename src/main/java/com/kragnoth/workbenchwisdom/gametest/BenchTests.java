@@ -67,6 +67,17 @@ public final class BenchTests {
         check(h, slabs.baseUse() == 63, "64 stone slabs use 63, not " + slabs.baseUse());
         expect(h, "64 stone bricks", bench(h, new ItemStack(Items.STONE_BRICKS, 64), ItemStack.EMPTY).result(), Items.STONE, 42);
         expect(h, "3 polished andesite", bench(h, new ItemStack(Items.POLISHED_ANDESITE, 3), ItemStack.EMPTY).result(), Items.ANDESITE, 2);
+        // a door is 1 plank at the stonecutter: 64 planks -> 64 doors -> 42 planks, never more than went in
+        for (Item wood : new Item[] {Items.OAK_DOOR, Items.OAK_TRAPDOOR, Items.OAK_STAIRS, Items.OAK_PRESSURE_PLATE}) {
+            expect(h, "64 " + wood, bench(h, new ItemStack(wood, 64), ItemStack.EMPTY).result(), Items.OAK_PLANKS, 42);
+        }
+        // the same for everything any mod's blocks can be cut into
+        BenchRules rules = BenchRules.of(h.getLevel());
+        for (var cut : com.kragnoth.workbenchwisdom.pack.Families.cuts()) {
+            BenchRules.Salvage s = rules.salvage(cut.result());
+            check(h, s == null || s.gear() || !s.material().is(cut.input()) || s.perItem() * cut.count() <= 1,
+                    cut + " salvages for more than it took: " + (s == null ? 0 : s.perItem()));
+        }
         check(h, bench(h, new ItemStack(Items.STONE_SLAB, 1), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "one slab is too little");
         check(h, bench(h, new ItemStack(Items.IRON_BLOCK), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "iron blocks already uncraft");
         check(h, bench(h, new ItemStack(Items.IRON_INGOT, 64), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "ingots already uncraft");
@@ -127,6 +138,53 @@ public final class BenchTests {
         expect(h, "two stone brick slabs stacked", craft(h, 1, 2, Items.STONE_BRICK_SLAB), Items.CHISELED_STONE_BRICKS, 1);
         expect(h, "two stone brick slabs side by side", craft(h, 2, 1, Items.STONE_BRICK_SLAB), Items.STONE_BRICKS, 1);
         expect(h, "four oak stairs", craft(h, 2, 2, Items.OAK_STAIRS), Items.OAK_PLANKS, 3);
+        h.succeed();
+    }
+
+    /** A stack of salvage shift-clicked into a nearly full inventory: what doesn't fit is dropped, not lost. */
+    @GameTest(template = "empty")
+    public static void shiftClickLosesNothing(GameTestHelper h) {
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(new net.minecraft.core.BlockPos(0, 1, 0))));
+        for (int i = 0; i < 36; i++) {
+            player.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+        }
+        player.getInventory().setItem(20, new ItemStack(Items.STONE, 54));
+        ReforgingMenu menu = new ReforgingMenu(1, player.getInventory());
+        menu.getSlot(ReforgingMenu.BASE).set(new ItemStack(Items.STONE_BRICKS, 64));
+        expect(h, "64 stone bricks", menu.getSlot(ReforgingMenu.RESULT).getItem(), Items.STONE, 42);
+        menu.quickMoveStack(player, ReforgingMenu.RESULT);
+        expect(h, "the stack with room", player.getInventory().getItem(20), Items.STONE, 64);
+        int dropped = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(3)).stream()
+                .filter(e -> e.getItem().is(Items.STONE)).mapToInt(e -> e.getItem().getCount()).sum();
+        check(h, dropped == 32, "32 stone dropped, not " + dropped);
+        h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(3)).forEach(e -> e.discard());
+        check(h, menu.getSlot(ReforgingMenu.BASE).getItem().getCount() == 1, "63 bricks used");
+        menu.quickMoveStack(player, ReforgingMenu.RESULT);
+        check(h, menu.getSlot(ReforgingMenu.BASE).getItem().getCount() == 1, "nothing taken with no room at all");
+        h.succeed();
+    }
+    /** A pack's own upgrade paths: tags and items both work as the ingredient; what isn't installed is skipped. */
+    @GameTest(template = "empty")
+    public static void upgradePaths(GameTestHelper h) {
+        var json = com.google.gson.JsonParser.parseString("""
+                {"materials": {"iron": [{"to": "golden", "ingredient": {"tag": "minecraft:planks"}}, {"to": "diamond", "ingredient": {"item": "minecraft:emerald"}},
+                    {"to": "diamond", "ingredient": {"tag": "nomod:nothing"}}, {"to": "diamond", "ingredient": {"item": "nomod:nothing"}}], "stone": []}}""");
+        var rules = com.kragnoth.workbenchwisdom.rules.RulesBuilder.build(h.getLevel(), com.kragnoth.workbenchwisdom.rules.UpgradePaths.read(
+                java.util.Map.of(WorkbenchWisdom.id("upgrade_paths/test"), json)));
+        var iron = rules.upgrades(Items.IRON_PICKAXE);
+        check(h, iron.stream().anyMatch(u -> u.to() == Items.GOLDEN_PICKAXE && u.material().test(new ItemStack(Items.OAK_PLANKS))), "a tag: " + iron);
+        check(h, iron.stream().anyMatch(u -> u.to() == Items.DIAMOND_PICKAXE && u.material().test(new ItemStack(Items.EMERALD))), "an item: " + iron);
+        check(h, iron.stream().noneMatch(u -> u.material().test(new ItemStack(Items.DIAMOND))), "the path replaces the tiers: " + iron);
+        check(h, rules.upgrades(Items.STONE_PICKAXE).isEmpty(), "an empty list ends the line");
+        h.succeed();
+    }
+    /** A turtle shell goes up like an iron helmet. */
+    @GameTest(template = "empty")
+    public static void turtleShellIsIron(GameTestHelper h) {
+        BenchRules rules = BenchRules.of(h.getLevel());
+        check(h, !rules.upgrades(Items.TURTLE_HELMET).isEmpty() && rules.upgrades(Items.TURTLE_HELMET).stream().map(u -> u.to()).toList()
+                .equals(rules.upgrades(Items.IRON_HELMET).stream().map(u -> u.to()).toList()), "turtle shell: " + rules.upgrades(Items.TURTLE_HELMET));
         h.succeed();
     }
 

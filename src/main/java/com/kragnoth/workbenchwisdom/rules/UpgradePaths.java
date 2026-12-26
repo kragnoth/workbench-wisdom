@@ -71,6 +71,11 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener {
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager rm, ProfilerFiller profiler) {
+        current = read(files);
+        WorkbenchWisdom.LOG.info("Upgrade paths: {} materials, {} gear types", current.materials().size(), current.tools().size() + current.armor().size());
+    }
+
+    public static Data read(Map<ResourceLocation, JsonElement> files) {
         Map<String, List<Step>> materials = new LinkedHashMap<>();
         Map<String, Integer> tools = new LinkedHashMap<>();
         Map<String, Integer> armor = new LinkedHashMap<>();
@@ -90,8 +95,7 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener {
                 WorkbenchWisdom.LOG.error("Couldn't read {}: {}", f.getKey(), e.toString());
             }
         }
-        current = new Data(Map.copyOf(materials), Map.copyOf(tools), Map.copyOf(armor));
-        WorkbenchWisdom.LOG.info("Upgrade paths: {} materials, {} gear types", materials.size(), tools.size() + armor.size());
+        return new Data(Map.copyOf(materials), Map.copyOf(tools), Map.copyOf(armor));
     }
 
     private static List<Step> steps(ResourceLocation file, String material, JsonElement value) {

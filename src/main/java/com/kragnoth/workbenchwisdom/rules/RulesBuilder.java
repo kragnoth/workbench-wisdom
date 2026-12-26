@@ -41,9 +41,14 @@ public final class RulesBuilder {
     private RulesBuilder() {}
 
     static BenchRules build(Level level) {
+        BenchRules rules = build(level, UpgradePaths.current());
+        writeReport(rules.upgradeList(), rules.salvageList());
+        return rules;
+    }
+
+    public static BenchRules build(Level level, UpgradePaths.Data data) {
         long start = System.nanoTime();
         RecipeIndex idx = RecipeIndex.of(level);
-        UpgradePaths.Data data = UpgradePaths.current();
         List<GearTiers.Entry> tiers = GearTiers.scan();
 
         List<BenchRules.Upgrade> upgrades = new ArrayList<>();
@@ -122,7 +127,6 @@ public final class RulesBuilder {
         }
         WorkbenchWisdom.LOG.info("Reforging Bench: {} upgrades ({} from upgrade paths, {} by tier), {} salvages ({} gear, {} blocks) in {} ms",
                 upgrades.size(), fromPaths, automatic, salvage.size(), gearCount, blockCount, (System.nanoTime() - start) / 1_000_000);
-        writeReport(upgrades, salvage);
         return new BenchRules(upgrades, salvage);
     }
 
@@ -157,6 +161,9 @@ public final class RulesBuilder {
     private static List<BenchRules.Upgrade> pathUpgrades(RecipeIndex idx, UpgradePaths.Data data, Set<Item> named) {
         List<String> types = new ArrayList<>(data.typeNames());
         types.sort(Comparator.comparingInt(String::length).reversed()); // "chestplate" before "plate"
+        // materials with a path of their own, and those that are only upgraded into
+        Set<String> materials = new HashSet<>(data.materials().keySet());
+        data.materials().values().forEach(steps -> steps.forEach(step -> materials.add(step.to())));
         // material -> type -> items
         Map<String, Map<String, List<Item>>> found = new LinkedHashMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
@@ -167,9 +174,11 @@ public final class RulesBuilder {
             for (String type : types) {
                 if (name.endsWith("_" + type)) {
                     String material = name.substring(0, name.length() - type.length() - 1);
-                    if (data.materials().containsKey(material)) {
+                    if (materials.contains(material)) {
                         found.computeIfAbsent(material, k -> new LinkedHashMap<>()).computeIfAbsent(type, k -> new ArrayList<>()).add(item);
-                        named.add(item);
+                        if (data.materials().containsKey(material)) {
+                            named.add(item);
+                        }
                     }
                     break;
                 }
@@ -177,7 +186,7 @@ public final class RulesBuilder {
         }
         List<BenchRules.Upgrade> out = new ArrayList<>();
         for (Map.Entry<String, Map<String, List<Item>>> m : found.entrySet()) {
-            for (UpgradePaths.Step step : data.materials().get(m.getKey())) {
+            for (UpgradePaths.Step step : data.materials().getOrDefault(m.getKey(), List.of())) {
                 Map<String, List<Item>> next = found.get(step.to());
                 if (next == null) {
                     continue;
@@ -215,6 +224,9 @@ public final class RulesBuilder {
     }
 
     private static BenchRules.Salvage gearSalvage(RecipeIndex idx, UpgradePaths.Data data, GearTiers.Entry e, double returns) {
+        if (new ItemStack(e.item()).is(WorkbenchWisdom.NO_SALVAGE)) {
+            return null;
+        }
         Ingredient added = idx.smithingAddition(e.item());
         if (added != null) {
             ItemStack[] one = added.getItems();
@@ -264,7 +276,8 @@ public final class RulesBuilder {
         if (best == null) {
             return null;
         }
-        double per = best.cost() * returns;
+        // the stonecutter may make it for less than its recipe does (a door from 1 plank, not 2)
+        double per = Math.min(best.cost(), idx.cheapest(item, best.input())) * returns;
         return per > 0 ? new BenchRules.Salvage(item, new ItemStack(best.input()), per, false) : null;
     }
 

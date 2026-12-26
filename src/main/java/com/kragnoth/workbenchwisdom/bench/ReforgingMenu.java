@@ -11,6 +11,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.ItemCombinerMenuSlotDefinition;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -116,6 +117,32 @@ public class ReforgingMenu extends ItemCombinerMenu {
         ItemStack s = inputSlots.getItem(slot);
         s.shrink(n);
         inputSlots.setItem(slot, s);
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int index) {
+        return index == RESULT ? quickMoveResult(player) : super.quickMoveStack(player, index);
+    }
+
+    /** Salvage can give a whole stack: what doesn't fit in the inventory is dropped, as at a crafting table. */
+    private ItemStack quickMoveResult(Player player) {
+        Slot slot = slots.get(RESULT);
+        if (!slot.hasItem() || !slot.mayPickup(player)) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack stack = slot.getItem();
+        ItemStack original = stack.copy();
+        if (!moveItemStackTo(stack, RESULT + 1, slots.size(), true)) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack rest = stack.copy();
+        slot.onQuickCraft(stack, original);
+        slot.setByPlayer(ItemStack.EMPTY);
+        slot.onTake(player, original.copy());
+        if (!rest.isEmpty()) {
+            player.drop(rest, false);
+        }
+        return original;
     }
 
     @Override
