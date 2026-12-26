@@ -1,6 +1,6 @@
 # Workbench Wisdom
 
-A crafting quality-of-life mod for NeoForge 1.21.1 by Kragnoth. Everything works across every mod you have installed:
+A crafting quality-of-life mod for NeoForge 26.1.2 by Kragnoth. Everything works across every mod you have installed:
 the mod reads the recipes, tags and items that are loaded and works out what to do, with no per-mod lists to keep
 up to date. It goes on the server and every client. JEI support is built in (optional).
 

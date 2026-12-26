@@ -59,9 +59,17 @@ public class BackToBlockRecipe extends ShapedRecipe {
         return block;
     }
 
-    /** Whether the piece really is made from the block (by some recipe other than this one). */
+    /**
+     * Whether the piece really is made from the block (by some recipe other than this one), and for no less than this
+     * gives back: a mod that cuts three slabs from a block would otherwise make blocks from nothing.
+     */
     public boolean isValid(Level level) {
-        return Config.BACK_TO_BLOCKS.get() && RecipeIndex.of(level).isMadeFrom(piece, block);
+        if (!Config.BACK_TO_BLOCKS.get()) {
+            return false;
+        }
+        RecipeIndex idx = RecipeIndex.of(level);
+        double back = isStairs(piece) ? 3 / 4.0 : 1 / 2.0; // blocks per piece
+        return idx.isMadeFrom(piece, block) && idx.cheapest(piece, block) >= back - 1e-9;
     }
 
     @Override

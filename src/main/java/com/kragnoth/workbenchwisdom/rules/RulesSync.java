@@ -26,11 +26,26 @@ public final class RulesSync {
         }
     }
 
+    /**
+     * 26.1.2: the stonecutter lists every recipe for its input without asking the recipe itself, so family cuts it
+     * doesn't need (it has the cut already, or they're off in the config) come out of its list here, before it's sent.
+     */
+    public static void dropDoubledCuts(net.minecraft.server.level.ServerLevel level) {
+        var recipes = level.recipeAccess();
+        var all = recipes.stonecutterRecipes.entries();
+        var kept = all.stream().filter(c -> !(c.recipe().recipe().map(h -> (Object) h.value()).orElse(null)
+                instanceof com.kragnoth.workbenchwisdom.recipe.FamilyCutRecipe cut) || cut.isNeeded(level)).toList();
+        if (kept.size() < all.size()) {
+            recipes.stonecutterRecipes = new net.minecraft.world.item.crafting.SelectableRecipe.SingleInputSet<>(kept);
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent e) {
         e.registrar("1").optional().playToClient(Payload.TYPE, Payload.STREAM_CODEC, (p, ctx) -> ClientRules.set(p.rules()));
     }
 
     public static void onSync(OnDatapackSyncEvent e) {
+        dropDoubledCuts(e.getPlayerList().getServer().overworld());
         BenchRules rules = ServerRules.get(e.getPlayerList().getServer());
         Payload p = new Payload(rules);
         e.getRelevantPlayers().forEach(player -> PacketDistributor.sendToPlayer(player, p));

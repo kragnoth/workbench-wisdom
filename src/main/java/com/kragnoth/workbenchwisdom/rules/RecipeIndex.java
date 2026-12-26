@@ -98,8 +98,8 @@ public final class RecipeIndex {
     }
 
     /** Item stacks an ingredient accepts (26.1.2: ingredients are holder sets). */
-    public static ItemStack[] stacks(Ingredient i) {
-        return i.items().map(ItemStack::new).toArray(ItemStack[]::new);
+    public static ItemStack[] stacks(@org.jspecify.annotations.Nullable Ingredient i) {
+        return i == null ? new ItemStack[0] : i.items().map(ItemStack::new).toArray(ItemStack[]::new);
     }
 
     /** A recipe's ingredients, empty slots left out (26.1.2: from its placement info). */
@@ -275,8 +275,8 @@ public final class RecipeIndex {
 
     /**
      * What a piece of gear is made of, read from its cheapest crafting recipe as loaded (so a KubeJS or datapack
-     * recipe that swaps blocks for ingots is what counts): its repair material if the recipe uses it, otherwise
-     * whatever ingredient the recipe uses most of (sticks aside). Null when nothing crafts it.
+     * recipe that swaps blocks for ingots is what counts): its repair material if every recipe uses it, otherwise
+     * whatever ingredient the cheapest recipe uses most of (sticks aside). Null when nothing crafts it.
      */
     public Material material(Item result, Ingredient repair) {
         OptionalInt made = madeFrom(result, repair);
@@ -298,10 +298,14 @@ public final class RecipeIndex {
                         .sorted().collect(java.util.stream.Collectors.joining(","));
                 groups.merge(key, new Material(i, 1), (x, y) -> new Material(x.ingredient(), x.count() + 1));
             }
+            Material most = null;
             for (Material m : groups.values()) {
-                if (best == null || m.count() > best.count()) {
-                    best = m;
+                if (most == null || m.count() > most.count()) {
+                    most = m;
                 }
+            }
+            if (most != null && (best == null || most.count() < best.count())) {
+                best = most;
             }
         }
         return best;

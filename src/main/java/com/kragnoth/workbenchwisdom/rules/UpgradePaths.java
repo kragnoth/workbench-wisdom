@@ -29,7 +29,14 @@ import net.minecraft.world.item.crafting.Ingredient;
  * </ul>
  */
 public final class UpgradePaths extends SimpleJsonResourceReloadListener<com.google.gson.JsonElement> {
-    public record Step(String to, Ingredient ingredient) {}
+    /** The ingredient stays as written until tags are loaded: a file is read before they are. */
+    public record Step(Identifier file, String to, JsonElement written) {
+        /** What the bench takes, or null if it names an item or tag that isn't there (a mod that isn't installed). */
+        public @org.jspecify.annotations.Nullable Ingredient ingredient(net.minecraft.core.HolderLookup.Provider registries) {
+            return Ingredient.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), written).resultOrPartial(
+                    err -> WorkbenchWisdom.LOG.debug("{}: upgrade into {} skipped: {}", file, to, err)).filter(i -> !i.isEmpty()).orElse(null);
+        }
+    }
 
     public record Data(Map<String, List<Step>> materials, Map<String, Integer> tools, Map<String, Integer> armor) {
         public static final Data EMPTY = new Data(Map.of(), Map.of(), Map.of());
@@ -71,6 +78,11 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener<com.goo
 
     @Override
     protected void apply(Map<Identifier, JsonElement> files, ResourceManager rm, ProfilerFiller profiler) {
+        current = read(files);
+        WorkbenchWisdom.LOG.info("Upgrade paths: {} materials, {} gear types", current.materials().size(), current.tools().size() + current.armor().size());
+    }
+
+    public static Data read(Map<Identifier, JsonElement> files) {
         Map<String, List<Step>> materials = new LinkedHashMap<>();
         Map<String, Integer> tools = new LinkedHashMap<>();
         Map<String, Integer> armor = new LinkedHashMap<>();
@@ -80,7 +92,7 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener<com.goo
                 JsonObject root = f.getValue().getAsJsonObject();
                 if (path.startsWith("upgrade_paths/")) {
                     for (Map.Entry<String, JsonElement> m : root.getAsJsonObject("materials").entrySet()) {
-                        materials.put(m.getKey(), steps(f.getKey(), m.getKey(), m.getValue()));
+                        materials.put(m.getKey(), steps(f.getKey(), m.getValue()));
                     }
                 } else if (path.startsWith("gear_types/")) {
                     counts(root, "tools", tools);
@@ -90,19 +102,14 @@ public final class UpgradePaths extends SimpleJsonResourceReloadListener<com.goo
                 WorkbenchWisdom.LOG.error("Couldn't read {}: {}", f.getKey(), e.toString());
             }
         }
-        current = new Data(Map.copyOf(materials), Map.copyOf(tools), Map.copyOf(armor));
-        WorkbenchWisdom.LOG.info("Upgrade paths: {} materials, {} gear types", materials.size(), tools.size() + armor.size());
+        return new Data(Map.copyOf(materials), Map.copyOf(tools), Map.copyOf(armor));
     }
 
-    private static List<Step> steps(Identifier file, String material, JsonElement value) {
+    private static List<Step> steps(Identifier file, JsonElement value) {
         List<Step> out = new ArrayList<>();
         for (JsonElement e : value.getAsJsonArray()) {
             JsonObject o = e.getAsJsonObject();
-            String to = o.get("to").getAsString();
-            // an ingredient naming an item from a mod that isn't installed just doesn't apply
-            Ingredient.CODEC.parse(JsonOps.INSTANCE, o.get("ingredient")).resultOrPartial(
-                    err -> WorkbenchWisdom.LOG.debug("{}: {} -> {} skipped: {}", file, material, to, err))
-                    .ifPresent(i -> out.add(new Step(to, i)));
+            out.add(new Step(file, o.get("to").getAsString(), java.util.Objects.requireNonNull(o.get("ingredient"), "ingredient")));
         }
         return List.copyOf(out);
     }

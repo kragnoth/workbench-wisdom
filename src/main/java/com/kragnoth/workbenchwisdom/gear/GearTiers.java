@@ -39,8 +39,11 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class GearTiers {
     private GearTiers() {}
 
+    /** What each armour piece protects, by item; upgrades never go down in it. */
+    private static final Map<Item, Double> PROTECTION = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** A tiered item: its kind ("tool:pickaxe", "armor:helmet"), rank within the kind, and material. */
-    public record Entry(Item item, String kind, double rank, Ingredient material, boolean target) {
+    public record Entry(Item item, String kind, double rank, @org.jspecify.annotations.Nullable Ingredient material, boolean target) {
         /** "pickaxe", "helmet": the part of the kind after the colon. */
         public String type() {
             return kind.substring(kind.indexOf(':') + 1);
@@ -53,47 +56,56 @@ public final class GearTiers {
     /** Every tiered tool and armour piece in the game. */
     public static List<Entry> scan() {
         List<Entry> out = new ArrayList<>();
-        // each armour material's whole-set protection, and each piece's own
+        // each armour material's best piece in each slot, and each piece's own protection
         // 26.1.2: armour is an item with an equippable component in a humanoid armour slot and armour stats; its
         // "material" is the equipment asset id (minecraft:iron ...), which is what ArmorItem.getMaterial() named.
         Map<Object, Integer> pieces = new java.util.HashMap<>();
-        Map<Object, Double> sets = new java.util.HashMap<>();
-        Map<Item, Double> own = new java.util.HashMap<>();
+        Map<Object, Map<EquipmentSlot, Item>> sets = new LinkedHashMap<>();
+        Map<Item, Double> own = new LinkedHashMap<>();
         for (Item item : BuiltInRegistries.ITEM) {
             ItemStack st = item.getDefaultInstance();
             Object mat = armorMaterial(st);
             if (mat != null) {
                 pieces.merge(mat, 1, Integer::sum);
                 try {
-                    double p = protection(item);
-                    own.put(item, p);
-                    sets.merge(mat, p, Double::sum);
+                    own.put(item, protection(item));
+                    sets.computeIfAbsent(mat, k -> new java.util.EnumMap<>(EquipmentSlot.class))
+                            .merge(ItemKinds.armorSlot(st), item, (x, y) -> own.get(y) > own.get(x) ? y : x);
                 } catch (RuntimeException ignored) {
                     // a modded piece that can't report its stats outside the game: it counts for nothing
                 }
             }
         }
-        // A lone piece (the turtle shell) has no set to compare. It ranks with the best set whose piece in the same
-        // slot it matches (a turtle shell protects like an iron helmet), and it's never upgraded into: it's a special
-        // item, not a tier, though it upgrades onward itself.
+        // A material without a piece in every slot (the turtle shell, a diving helmet and boots) has no whole set to
+        // compare. It's the same tier as the whole set mended with the same thing (copper diving gear is copper), or if
+        // there's none it can match, the best whole set whose pieces in the same slots it matches (a turtle shell
+        // protects like an iron helmet).
         Map<Item, Double> setScore = new java.util.HashMap<>();
         for (Item item : own.keySet()) {
-            ItemStack a = item.getDefaultInstance();
-            Object am = armorMaterial(a);
-            if (pieces.get(am) >= 2) {
-                setScore.put(item, sets.get(am));
-                continue;
-            }
-            double best = 0;
-            for (Map.Entry<Item, Double> other : own.entrySet()) {
-                ItemStack b = other.getKey().getDefaultInstance();
-                Object bm = armorMaterial(b);
-                if (ItemKinds.armorSlot(b) == ItemKinds.armorSlot(a) && pieces.get(bm) >= 2 && other.getValue() <= own.get(item) + 1e-9) {
-                    best = Math.max(best, sets.get(bm));
+            ItemStack st = item.getDefaultInstance();
+            Map<EquipmentSlot, Item> set = sets.get(armorMaterial(st));
+            Item like = item;
+            double score = total(set, set.keySet(), own);
+            if (set.size() < 4) {
+                double best = -1;
+                boolean kin = false;
+                for (Map<EquipmentSlot, Item> other : sets.values()) {
+                    double whole = total(other, other.keySet(), own);
+                    if (other.size() < 4 || total(other, set.keySet(), own) > score + 1e-9) {
+                        continue;
+                    }
+                    boolean same = sameRepair(item, other.get(ItemKinds.armorSlot(st)));
+                    if (same == kin ? whole > best : same) {
+                        kin = same;
+                        best = whole;
+                        like = other.get(ItemKinds.armorSlot(st));
+                    }
                 }
+                score = Math.max(best, best < 0 ? score : 0);
             }
-            setScore.put(item, best);
+            setScore.put(item, score * 1000.0 + Math.min(9999, like.getDefaultInstance().getMaxDamage()) / 1_000_000.0);
         }
+        PROTECTION.putAll(own);
         for (Item item : BuiltInRegistries.ITEM) {
             try {
                 Entry e = entry(item, setScore);
@@ -107,6 +119,15 @@ public final class GearTiers {
             }
         }
         return out;
+    }
+
+    private static double total(Map<EquipmentSlot, Item> set, Set<EquipmentSlot> slots, Map<Item, Double> own) {
+        return slots.stream().mapToDouble(s -> own.get(set.get(s))).sum();
+    }
+
+    private static boolean sameRepair(Item a, Item b) {
+        Repairable x = a.getDefaultInstance().get(DataComponents.REPAIRABLE), y = b.getDefaultInstance().get(DataComponents.REPAIRABLE);
+        return x != null && y != null && x.items().stream().anyMatch(y.items()::contains);
     }
 
     /** The armour material of a humanoid armour piece (its equipment asset id), or null. */
@@ -124,17 +145,16 @@ public final class GearTiers {
         };
     }
 
-    /** What the item is repaired with (its repairable component), or an empty ingredient. */
-    private static Ingredient repair(ItemStack st) {
+    /** What the item is repaired with (its repairable component), or null: 26.1.2 has no empty ingredient. */
+    private static @org.jspecify.annotations.Nullable Ingredient repair(ItemStack st) {
         Repairable r = st.get(DataComponents.REPAIRABLE);
-        return r == null ? Ingredient.of() : Ingredient.of(r.items());
+        return r == null || r.items().size() == 0 ? null : Ingredient.of(r.items());
     }
 
     private static Entry entry(Item item, Map<Item, Double> setScore) {
         ItemStack st = item.getDefaultInstance();
         if (armorMaterial(st) != null) {
-            int durability = Math.min(9999, st.getMaxDamage());
-            double rank = setScore.getOrDefault(item, 0.0) * 1000.0 + durability / 1_000_000.0;
+            double rank = setScore.getOrDefault(item, 0.0);
             return new Entry(item, "armor:" + armorKind(ItemKinds.armorSlot(st)), rank, repair(st), true);
         }
         // 26.1.2: TieredItem is gone; a tiered tool is a tool/weapon with a repair material (ItemKinds.isTool)
@@ -146,6 +166,9 @@ public final class GearTiers {
             }
             // mining level: the tier's "incorrect for drops" tag is the tool component's rule that denies drops
             HolderSet<Block> incorrect = incorrectBlocks(st);
+            if (incorrect == null && item.getDefaultInstance().get(DataComponents.ATTRIBUTE_MODIFIERS) != null) {
+                return new Entry(item, "tool:" + kind, likeVanilla(item, kind), repair(st), true);
+            }
             int level = 0;
             for (BlockState s : LEVELS) {
                 if (incorrect == null || !s.is(incorrect)) {
@@ -178,6 +201,31 @@ public final class GearTiers {
             }
         }
         return null;
+    }
+
+    /**
+     * A weapon whose material has no digging tools (Create's cardboard sword) can't be ranked by what they mine: it's
+     * the tier of vanilla's best of its kind that hits no harder.
+     */
+    private static int likeVanilla(Item item, String kind) {
+        String[] tiers = {"golden", "stone", "iron", "diamond"};
+        boolean any = false;
+        int level = 0;
+        for (int i = 0; i < tiers.length; i++) {
+            Item v = BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(tiers[i] + "_" + kind)).orElse(null);
+            if (v != null) {
+                any = true;
+                if (damage(v) <= damage(item) + 1e-9) {
+                    level = i;
+                }
+            }
+        }
+        return any ? level : LEVELS.length;
+    }
+
+    private static double damage(Item item) {
+        return item.getDefaultInstance().getAttributeModifiers().modifiers().stream()
+                .filter(e -> e.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)).mapToDouble(e -> e.modifier().amount()).sum();
     }
 
     private static HolderSet<Block> deniedDrops(ItemStack st) {
@@ -239,13 +287,13 @@ public final class GearTiers {
                 }
                 double best = Double.MAX_VALUE;
                 for (Entry to : kind) {
-                    if (to.rank() > from.rank() && to.rank() < best && usable(to, smithed)) {
+                    if (to.rank() > from.rank() && to.rank() < best && usable(to, smithed) && !weaker(to, from)) {
                         best = to.rank();
                     }
                 }
                 List<Entry> targets = new ArrayList<>();
                 for (Entry to : kind) {
-                    if (to.rank() == best && usable(to, smithed)) {
+                    if (to.rank() == best && usable(to, smithed) && !weaker(to, from)) {
                         targets.add(to);
                     }
                 }
@@ -257,7 +305,12 @@ public final class GearTiers {
         return out;
     }
 
+    /** A material is one tier in every slot, but a single piece of it may still protect less than what's worn now. */
+    private static boolean weaker(Entry to, Entry from) {
+        return PROTECTION.getOrDefault(to.item(), 0.0) < PROTECTION.getOrDefault(from.item(), 0.0) - 1e-9;
+    }
+
     private static boolean usable(Entry to, Predicate<Item> smithed) {
-        return to.target() && !to.material().isEmpty() && !smithed.test(to.item());
+        return to.target() && to.material() != null && !to.material().isEmpty() && !smithed.test(to.item());
     }
 }

@@ -13,8 +13,9 @@ import net.minecraft.world.item.ItemStack;
 public class ReforgingScreen extends ItemCombinerScreen<ReforgingMenu> {
     private static final Identifier TEXTURE = WorkbenchWisdom.id("textures/gui/reforging_bench.png");
     private static final Identifier ERROR = Identifier.withDefaultNamespace("container/smithing/error");
-    private static final int GREEN = 0x80FF20;
-    private static final int RED = 0xFF6060;
+    // with alpha: text with none isn't drawn at all
+    private static final int GREEN = 0xFF80FF20;
+    private static final int RED = 0xFFFF6060;
 
     public ReforgingScreen(ReforgingMenu menu, Inventory inv, Component title) {
         super(menu, inv, title, TEXTURE);

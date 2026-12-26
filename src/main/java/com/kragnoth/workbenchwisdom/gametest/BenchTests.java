@@ -31,6 +31,97 @@ public final class BenchTests {
         }
     }
 
+    /** One step up vanilla's armour, unless another mod's tier comes in between. */
+    private static void step(GameTestHelper h, Item from, Item material, int count, Item to) {
+        var next = BenchRules.of(h.getLevel()).upgrades(from);
+        if (next.stream().anyMatch(u -> u.to() == to) || next.stream().allMatch(u -> u.to().builtInRegistryHolder().key().identifier().getNamespace().equals("minecraft"))) {
+            expect(h, from + " + " + material, bench(h, new ItemStack(from), new ItemStack(material, count)).result(), to, 1);
+        }
+    }
+
+    /** A stack of salvage shift-clicked into a nearly full inventory: what doesn't fit is dropped, not lost. */
+    public static void shiftClickLosesNothing(GameTestHelper h) {
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(new net.minecraft.core.BlockPos(0, 1, 0))));
+        for (int i = 0; i < 36; i++) {
+            player.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+        }
+        player.getInventory().setItem(20, new ItemStack(Items.STONE, 54));
+        ReforgingMenu menu = new ReforgingMenu(1, player.getInventory());
+        menu.getSlot(ReforgingMenu.BASE).set(new ItemStack(Items.STONE_BRICKS, 64));
+        expect(h, "64 stone bricks", menu.getSlot(ReforgingMenu.RESULT).getItem(), Items.STONE, 42);
+        menu.quickMoveStack(player, ReforgingMenu.RESULT);
+        expect(h, "the stack with room", player.getInventory().getItem(20), Items.STONE, 64);
+        int dropped = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(3)).stream()
+                .filter(e -> e.getItem().is(Items.STONE)).mapToInt(e -> e.getItem().getCount()).sum();
+        check(h, dropped == 32, "32 stone dropped, not " + dropped);
+        h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(3)).forEach(e -> e.discard());
+        check(h, menu.getSlot(ReforgingMenu.BASE).getItem().getCount() == 1, "63 bricks used");
+        menu.quickMoveStack(player, ReforgingMenu.RESULT);
+        check(h, menu.getSlot(ReforgingMenu.BASE).getItem().getCount() == 1, "nothing taken with no room at all");
+        h.succeed();
+    }
+
+    /** The stonecutter's own list (not just the recipes): each cut once. */
+    public static void stonecutterListsOnce(GameTestHelper h) {
+        com.kragnoth.workbenchwisdom.rules.RulesSync.dropDoubledCuts(h.getLevel());
+        for (Item block : new Item[] {Items.STONE, Items.OAK_PLANKS, Items.STONE_BRICKS, Items.QUARTZ_BLOCK, Items.CUT_COPPER}) {
+            var ctx = net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(h.getLevel());
+            var seen = new java.util.HashSet<Item>();
+            var list = h.getLevel().recipeAccess().stonecutterRecipes().selectByInput(new ItemStack(block)).entries();
+            check(h, !list.isEmpty(), block + " can be cut");
+            for (var e : list) {
+                Item to = e.recipe().optionDisplay().resolveForFirstStack(ctx).getItem();
+                check(h, seen.add(to), block + " to " + to + " is listed twice");
+            }
+        }
+        h.succeed();
+    }
+
+    /** A pack's own upgrade paths: tags and items both work as the ingredient; what isn't installed is skipped. */
+    public static void upgradePaths(GameTestHelper h) {
+        var json = com.google.gson.JsonParser.parseString("""
+                {"materials": {"iron": [{"to": "golden", "ingredient": "#minecraft:planks"}, {"to": "diamond", "ingredient": "minecraft:emerald"},
+                    {"to": "diamond", "ingredient": "#nomod:nothing"}, {"to": "diamond", "ingredient": "nomod:nothing"}], "stone": []}}""");
+        var rules = com.kragnoth.workbenchwisdom.rules.RulesBuilder.build(h.getLevel(), com.kragnoth.workbenchwisdom.rules.UpgradePaths.read(
+                java.util.Map.of(WorkbenchWisdom.id("upgrade_paths/test"), json)));
+        var iron = rules.upgrades(Items.IRON_PICKAXE);
+        check(h, iron.stream().anyMatch(u -> u.to() == Items.GOLDEN_PICKAXE && u.material().test(new ItemStack(Items.OAK_PLANKS))), "a tag: " + iron);
+        check(h, iron.stream().anyMatch(u -> u.to() == Items.DIAMOND_PICKAXE && u.material().test(new ItemStack(Items.EMERALD))), "an item: " + iron);
+        check(h, iron.stream().noneMatch(u -> u.material().test(new ItemStack(Items.DIAMOND))), "the path replaces the tiers: " + iron);
+        check(h, rules.upgrades(Items.STONE_PICKAXE).isEmpty(), "an empty list ends the line");
+        h.succeed();
+    }
+
+    /** Armour tiers: a turtle shell goes up like an iron helmet, and nothing is offered less protection than it has. */
+    public static void upgradesNeverLoseProtection(GameTestHelper h) {
+        BenchRules rules = BenchRules.of(h.getLevel());
+        check(h, rules.upgrades(Items.TURTLE_HELMET).stream().map(u -> u.to()).toList().equals(rules.upgrades(Items.IRON_HELMET).stream().map(u -> u.to()).toList()),
+                "turtle shell: " + rules.upgrades(Items.TURTLE_HELMET));
+        for (var u : rules.upgradeList()) {
+            check(h, armour(u.to()) >= armour(u.from()) - 1e-9, u.from() + " would be weaker as " + u.to());
+        }
+        net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.fromNamespaceAndPath("create", "cardboard_sword"))
+                .ifPresent(c -> check(h, rules.upgrades(Items.IRON_SWORD).stream().noneMatch(u -> u.to() == c), "an iron sword isn't upgraded into cardboard"));
+        for (String metal : new String[] {"copper", "netherite"}) {
+            var diving = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.fromNamespaceAndPath("create", metal + "_diving_helmet"));
+            var plain = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(metal + "_helmet"));
+            if (diving.isPresent() && plain.isPresent()) {
+                check(h, rules.upgrades(diving.get()).stream().map(u -> u.to()).toList().equals(rules.upgrades(plain.get()).stream().map(u -> u.to()).toList()),
+                        metal + " diving helmet: " + rules.upgrades(diving.get()));
+            }
+        }
+        h.succeed();
+    }
+
+    /** Armour, toughness and knockback resistance together, as the tiers count it. */
+    private static double armour(Item item) {
+        return item.getDefaultInstance().getAttributeModifiers().modifiers().stream()
+                .mapToDouble(e -> e.modifier().amount() * (e.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)
+                        || e.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS) ? 1
+                        : e.attribute().is(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE) ? 10 : 0)).sum();
+    }
+
     private static void check(GameTestHelper h, boolean ok, String what) {
         if (!ok) {
             h.fail(what);
@@ -42,11 +133,13 @@ public final class BenchTests {
         expect(h, "iron chestplate", bench(h, new ItemStack(Items.IRON_CHESTPLATE), ItemStack.EMPTY).result(), Items.IRON_INGOT, 5);
         ItemStack worn = new ItemStack(Items.IRON_CHESTPLATE);
         worn.setDamageValue(worn.getMaxDamage() / 2);
-        expect(h, "half-worn iron chestplate", bench(h, worn, ItemStack.EMPTY).result(), Items.IRON_INGOT, 3);
+        if (worn.getDamageValue() > 0) { // a "no durability" mod keeps everything whole
+            expect(h, "half-worn iron chestplate", bench(h, worn, ItemStack.EMPTY).result(), Items.IRON_INGOT, 3);
+        }
         expect(h, "netherite sword", bench(h, new ItemStack(Items.NETHERITE_SWORD), ItemStack.EMPTY).result(), Items.NETHERITE_INGOT, 1);
         ItemStack broken = new ItemStack(Items.NETHERITE_SWORD);
         broken.setDamageValue(broken.getMaxDamage() * 3 / 4);
-        check(h, bench(h, broken, ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "a three-quarters-worn netherite sword gives nothing");
+        check(h, broken.getDamageValue() == 0 || bench(h, broken, ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "a three-quarters-worn netherite sword gives nothing");
         check(h, bench(h, new ItemStack(Items.GOLDEN_SHOVEL), ItemStack.EMPTY).mode() == BenchAction.Mode.NONE, "a one-ingot shovel gives nothing");
         ItemStack enchanted = new ItemStack(Items.DIAMOND_SWORD);
         enchanted.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 5);
@@ -95,16 +188,12 @@ public final class BenchTests {
 
         // armour ranked by the game: total protection, toughness, knockback resistance, durability
         // (copper, new since 1.21.9, comes between leather and gold; the bench goes up one tier at a time)
-        expect(h, "leather helmet + copper", bench(h, new ItemStack(Items.LEATHER_HELMET), new ItemStack(Items.COPPER_INGOT, 5)).result(),
-                Items.COPPER_HELMET, 1);
+        step(h, Items.LEATHER_HELMET, Items.COPPER_INGOT, 5, Items.COPPER_HELMET);
         check(h, bench(h, new ItemStack(Items.LEATHER_HELMET), new ItemStack(Items.GOLD_INGOT, 5)).mode() == BenchAction.Mode.NONE,
                 "leather doesn't skip copper");
-        expect(h, "copper helmet + gold", bench(h, new ItemStack(Items.COPPER_HELMET), new ItemStack(Items.GOLD_INGOT, 5)).result(),
-                Items.GOLDEN_HELMET, 1);
-        expect(h, "gold chestplate + iron", bench(h, new ItemStack(Items.GOLDEN_CHESTPLATE), new ItemStack(Items.IRON_INGOT, 8)).result(),
-                Items.CHAINMAIL_CHESTPLATE, 1);
-        expect(h, "chainmail boots + iron", bench(h, new ItemStack(Items.CHAINMAIL_BOOTS), new ItemStack(Items.IRON_INGOT, 4)).result(),
-                Items.IRON_BOOTS, 1);
+        step(h, Items.COPPER_HELMET, Items.GOLD_INGOT, 5, Items.GOLDEN_HELMET);
+        step(h, Items.GOLDEN_CHESTPLATE, Items.IRON_INGOT, 8, Items.CHAINMAIL_CHESTPLATE);
+        step(h, Items.CHAINMAIL_BOOTS, Items.IRON_INGOT, 4, Items.IRON_BOOTS);
         expect(h, "wooden sword + cobblestone", bench(h, new ItemStack(Items.WOODEN_SWORD), new ItemStack(Items.COBBLESTONE, 2)).result(),
                 Items.STONE_SWORD, 1);
         expect(h, "stone sword + iron", bench(h, new ItemStack(Items.STONE_SWORD), new ItemStack(Items.IRON_INGOT, 2)).result(),
@@ -166,6 +255,10 @@ public final class BenchTests {
             "salvage_blocks", BenchTests::salvageBlocks,
             "upgrade_and_transfer", BenchTests::upgradeAndTransfer,
             "block_families", BenchTests::blockFamilies,
+            "shift_click_loses_nothing", BenchTests::shiftClickLosesNothing,
+            "stonecutter_lists_once", BenchTests::stonecutterListsOnce,
+            "upgrade_paths", BenchTests::upgradePaths,
+            "upgrades_never_lose_protection", BenchTests::upgradesNeverLoseProtection,
             "recipes_load", BenchTests::recipesLoad);
 
     static {

@@ -122,6 +122,9 @@ public class ReforgingMenu extends ItemCombinerMenu {
     /** 26.1.2: ItemCombinerMenu.getSlotToQuickMoveTo is gone; shift-clicking from the inventory asks this first. */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        if (index == RESULT) {
+            return quickMoveResult(player);
+        }
         if (index > RESULT && index < slots.size()) {
             Slot slot = slots.get(index);
             if (slot.hasItem()) {
@@ -140,6 +143,27 @@ public class ReforgingMenu extends ItemCombinerMenu {
             }
         }
         return super.quickMoveStack(player, index);
+    }
+
+    /** Salvage can give a whole stack: what doesn't fit in the inventory is dropped, as at a crafting table. */
+    private ItemStack quickMoveResult(Player player) {
+        Slot slot = slots.get(RESULT);
+        if (!slot.hasItem() || !slot.mayPickup(player)) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack stack = slot.getItem();
+        ItemStack original = stack.copy();
+        if (!moveItemStackTo(stack, RESULT + 1, slots.size(), true)) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack rest = stack.copy();
+        slot.onQuickCraft(stack, original);
+        slot.setByPlayer(ItemStack.EMPTY);
+        slot.onTake(player, original.copy());
+        if (!rest.isEmpty()) {
+            player.drop(rest, false);
+        }
+        return original;
     }
 
     private int getSlotToQuickMoveTo(ItemStack stack) {
