@@ -37,6 +37,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class GearTiers {
     private GearTiers() {}
 
+    /** What each armour piece protects, by item; upgrades never go down in it. */
+    private static final Map<Item, Double> PROTECTION = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** A tiered item: its kind ("tool:pickaxe", "armor:helmet"), rank within the kind, and material. */
     public record Entry(Item item, String kind, double rank, Ingredient material, boolean target) {
         /** "pickaxe", "helmet": the part of the kind after the colon. */
@@ -97,6 +100,7 @@ public final class GearTiers {
             }
             setScore.put(item, score * 1000.0 + Math.min(9999, like.getDefaultInstance().getMaxDamage()) / 1_000_000.0);
         }
+        PROTECTION.putAll(own);
         for (Item item : BuiltInRegistries.ITEM) {
             try {
                 Entry e = entry(item, setScore);
@@ -198,13 +202,13 @@ public final class GearTiers {
                 }
                 double best = Double.MAX_VALUE;
                 for (Entry to : kind) {
-                    if (to.rank() > from.rank() && to.rank() < best && usable(to, smithed)) {
+                    if (to.rank() > from.rank() && to.rank() < best && usable(to, smithed) && !weaker(to, from)) {
                         best = to.rank();
                     }
                 }
                 List<Entry> targets = new ArrayList<>();
                 for (Entry to : kind) {
-                    if (to.rank() == best && usable(to, smithed)) {
+                    if (to.rank() == best && usable(to, smithed) && !weaker(to, from)) {
                         targets.add(to);
                     }
                 }
@@ -214,6 +218,11 @@ public final class GearTiers {
             }
         }
         return out;
+    }
+
+    /** A material is one tier in every slot, but a single piece of it may still protect less than what's worn now. */
+    private static boolean weaker(Entry to, Entry from) {
+        return PROTECTION.getOrDefault(to.item(), 0.0) < PROTECTION.getOrDefault(from.item(), 0.0) - 1e-9;
     }
 
     private static boolean usable(Entry to, Predicate<Item> smithed) {
